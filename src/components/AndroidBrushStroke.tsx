@@ -1,0 +1,66 @@
+import {
+  Circle,
+  G,
+  Path,
+} from 'react-native-svg';
+
+import {
+  buildBrushPrimitives,
+  type BrushRenderStroke,
+} from '../utils/androidBrushRenderer';
+
+type AndroidBrushStrokeProps = {
+  stroke: BrushRenderStroke;
+};
+
+export function AndroidBrushStroke({
+  stroke,
+}: AndroidBrushStrokeProps) {
+  const primitives =
+    buildBrushPrimitives(stroke);
+
+  if (!primitives.length) {
+    return null;
+  }
+
+  return (
+    <G>
+      {primitives.map((primitive, index) => {
+        if (primitive.kind === 'circle') {
+          return (
+            <Circle
+              key={`${stroke.id}-circle-${index}`}
+              cx={primitive.cx}
+              cy={primitive.cy}
+              r={primitive.r}
+              fill={primitive.fill}
+              opacity={primitive.opacity}
+            />
+          );
+        }
+
+        return (
+          <Path
+            key={`${stroke.id}-path-${index}`}
+            d={primitive.d}
+            stroke={primitive.stroke}
+            strokeWidth={
+              primitive.strokeWidth
+            }
+            strokeLinecap={
+              primitive.strokeLinecap
+            }
+            strokeLinejoin={
+              primitive.strokeLinejoin
+            }
+            strokeDasharray={
+              primitive.strokeDasharray
+            }
+            opacity={primitive.opacity}
+            fill="none"
+          />
+        );
+      })}
+    </G>
+  );
+}

@@ -11,6 +11,11 @@ import {
   View,
 } from 'react-native';
 
+import { BrushPicker } from '../components/BrushPicker';
+import {
+  getBrushPreset,
+  type BrushType,
+} from '../data/brushCatalog';
 import { getPatternById } from '../data/patternCatalog';
 
 import type {
@@ -56,6 +61,11 @@ export function PencilKitDrawingScreen({
 }: PencilKitDrawingScreenProps) {
   const [isSaving, setIsSaving] =
     useState(false);
+
+  const [selectedBrush, setSelectedBrush] =
+    useState<BrushType>('pen');
+  const activeBrushPreset =
+    getBrushPreset(selectedBrush);
 
   const selectedPatternAsset =
     pattern?.id
@@ -233,6 +243,16 @@ export function PencilKitDrawingScreen({
           >
             iOS 端将自动保存草稿
           </Text>
+        </View>
+
+        <View style={styles.brushPanel}>
+          <Text style={styles.brushPanelTitle}>
+            画笔风格预览 · {activeBrushPreset.name}
+          </Text>
+          <BrushPicker
+            value={selectedBrush}
+            onChange={setSelectedBrush}
+          />
         </View>
 
         <View style={styles.toolbar}>
@@ -540,6 +560,32 @@ const styles = StyleSheet.create({
     color: '#78909C',
 
     fontSize: 12,
+  },
+
+  brushPanel: {
+    marginBottom: 12,
+
+    paddingHorizontal: 14,
+
+    paddingVertical: 10,
+
+    borderRadius: 16,
+
+    borderWidth: 1,
+
+    borderColor: '#EBE4D8',
+
+    backgroundColor: '#FFFFFF',
+  },
+
+  brushPanelTitle: {
+    marginBottom: 8,
+
+    color: '#78735F',
+
+    fontSize: 12,
+
+    fontWeight: '700',
   },
 
   toolbar: {

@@ -44,4 +44,5 @@ backups/
 *_backup_*/
 *.zip
 *.bak
-rendering_compile_repair_*/ 
+rendering_compile_repair_*/
+.trae/

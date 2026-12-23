@@ -19,9 +19,14 @@ import {
   type PencilKitViewRef,
 } from 'expo-pencilkit-ui';
 
+import { BrushPicker } from '../components/BrushPicker';
 import { ScreenContainer } from '../components/layout/ScreenContainer';
 import { useResponsiveLayout } from '../styles/responsive';
 
+import {
+  getBrushPreset,
+  type BrushType,
+} from '../data/brushCatalog';
 import { getPatternById } from '../data/patternCatalog';
 import { saveFinishedArtwork } from '../utils/saveFinishedArtwork';
 
@@ -139,6 +144,23 @@ export function PencilKitDrawingScreen({
 
   const [isReady, setIsReady] =
     useState(false);
+
+  const [selectedBrush, setSelectedBrush] =
+    useState<BrushType>('pen');
+  const activeBrushPreset =
+    getBrushPreset(selectedBrush);
+
+  const handleSelectBrush = (
+    brush: BrushType
+  ) => {
+    setSelectedBrush(brush);
+
+    const preset = getBrushPreset(brush);
+
+    void pencilKitRef.current?.setInkingTool(
+      preset.iosInkType
+    );
+  };
 
   /**
    * 当前真正选择的 20 张图库资源。
@@ -913,7 +935,19 @@ export function PencilKitDrawingScreen({
           ]}
         >
         <View style={styles.studioPanel}>
-          <Text style={styles.sectionLabel}>绘画工具</Text>
+          <Text style={styles.sectionLabel}>画笔类型</Text>
+          <BrushPicker
+            value={selectedBrush}
+            onChange={handleSelectBrush}
+          />
+          <Text
+            style={[
+              styles.sectionLabel,
+              styles.sectionLabelSpaced,
+            ]}
+          >
+            绘画工具
+          </Text>
           <View style={styles.toolChoices}>
             <TouchableOpacity style={styles.toolChoice} onPress={() => void handleOpenColorPicker()}>
               <Ionicons name="color-palette-outline" size={24} color="#7C9E86" />
@@ -924,7 +958,9 @@ export function PencilKitDrawingScreen({
               <Text style={styles.toolChoiceText}>画笔与粗细</Text>
             </TouchableOpacity>
           </View>
-          <Text style={styles.saveStatusText}>草稿自动保存 · 点击画笔打开 PencilKit 工具</Text>
+          <Text style={styles.saveStatusText}>
+            当前画笔：{activeBrushPreset.name} · 草稿自动保存
+          </Text>
         </View>
 
         {/* 底部工具栏 */}
@@ -1210,6 +1246,7 @@ const styles = StyleSheet.create({
     borderColor: '#EBE4D8',
   },
   sectionLabel: { fontSize: 12, fontWeight: '700', color: '#78735F', marginBottom: 8 },
+  sectionLabelSpaced: { marginTop: 10 },
   toolChoices: { flexDirection: 'row', gap: 10, marginBottom: 10 },
   toolChoice: { flex: 1, height: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 14, backgroundColor: '#F3F4EA' },
   toolChoiceText: { color: '#46584B', fontSize: 13, fontWeight: '600' },

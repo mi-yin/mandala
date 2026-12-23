@@ -120,6 +120,13 @@ public class ExpoPencilKitModule: Module {
             }
         }
 
+        // Switch PencilKit ink type / tool
+        AsyncFunction("setInkingTool") { (viewTag: Int, inkType: String, colorString: String?, width: Double?) in
+            await MainActor.run {
+                self.setInkingTool(inkType: inkType, colorString: colorString, width: width)
+            }
+        }
+
         // Set canvas background color
         AsyncFunction("setCanvasBackgroundColor") { (viewTag: Int, colorString: String) in
             await MainActor.run {
@@ -413,6 +420,54 @@ public class ExpoPencilKitModule: Module {
         }
 
         return undoManager.canRedo
+    }
+
+    private func setInkingTool(inkType: String, colorString: String?, width: Double?) {
+        guard let canvasView = canvasView else {
+            return
+        }
+
+        let currentTool = canvasView.tool as? PKInkingTool
+        let color = colorString
+            .flatMap { colorFromHexString($0) }
+            ?? currentTool?.color
+            ?? UIColor.black
+        let resolvedWidth = CGFloat(width ?? Double(currentTool?.width ?? 6))
+
+        let resolvedInk: PKInk.InkType
+
+        switch inkType {
+        case "pencil":
+            resolvedInk = .pencil
+        case "watercolor":
+            if #available(iOS 17.0, *) {
+                resolvedInk = .watercolor
+            } else {
+                resolvedInk = .marker
+            }
+        case "marker":
+            resolvedInk = .marker
+        case "fountainPen":
+            if #available(iOS 17.0, *) {
+                resolvedInk = .fountainPen
+            } else {
+                resolvedInk = .pen
+            }
+        case "crayon":
+            if #available(iOS 17.0, *) {
+                resolvedInk = .crayon
+            } else {
+                resolvedInk = .pencil
+            }
+        default:
+            resolvedInk = .pen
+        }
+
+        canvasView.tool = PKInkingTool(
+            inkType: resolvedInk,
+            color: color,
+            width: resolvedWidth
+        )
     }
 
     private func showColorPicker() {

@@ -11,19 +11,24 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import Svg, { Circle, G, Path } from 'react-native-svg';
+import Svg from 'react-native-svg';
 import { captureRef } from 'react-native-view-shot';
 
 import {
   AndroidStylusCanvas,
   isNativeStylusInputAvailable,
 } from '../components/AndroidStylusCanvas';
+import { AndroidBrushStroke } from '../components/AndroidBrushStroke';
+import { BrushPicker } from '../components/BrushPicker';
 import { ScreenContainer } from '../components/layout/ScreenContainer';
 import type { StylusInputPayload } from '../../modules/expo-stylus-input';
 import {
-  VELOCITY_DEFAULT_PRESSURE,
+  getBrushPreset,
+  type BrushType,
+} from '../data/brushCatalog';
+import {
+  getDefaultVelocityPressure,
   getVelocityPressure,
-  getWidthFactorFromPressure,
   normalizePressure,
   smoothPressure,
   type BrushPressureMode,
@@ -60,6 +65,7 @@ type Stroke = {
   width: number;
   points: Point[];
   pressureMode?: BrushPressureMode;
+  brushType?: BrushType;
 };
 
 type BrushInputSample = {
@@ -101,110 +107,6 @@ const brushSizes = [
   { label: '粗笔', width: 11 },
 ];
 
-function pathFromPoints(points: Point[]) {
-  if (!points.length) {
-    return '';
-  }
-
-  const [first, ...rest] = points;
-
-  return [
-    `M ${first.x.toFixed(1)} ${first.y.toFixed(1)}`,
-    ...rest.map(
-      (point) =>
-        `L ${point.x.toFixed(1)} ${point.y.toFixed(1)}`,
-    ),
-  ].join(' ');
-}
-
-function AndroidStrokeShape({
-  stroke,
-}: {
-  stroke: Stroke;
-}) {
-  if (!stroke.points.length) {
-    return null;
-  }
-
-  const [firstPoint] = stroke.points;
-  const mode = stroke.pressureMode;
-
-  if (stroke.points.length === 1) {
-    const factor = getWidthFactorFromPressure(
-      firstPoint.pressure,
-      mode,
-    );
-
-    return (
-      <Circle
-        cx={firstPoint.x}
-        cy={firstPoint.y}
-        r={Math.max(1, (stroke.width * factor) / 2)}
-        fill={stroke.color}
-      />
-    );
-  }
-
-  const hasVariableWidth =
-    Boolean(mode && mode !== 'none') &&
-    stroke.points.some(
-      (point) => typeof point.pressure === 'number',
-    );
-
-  if (!hasVariableWidth) {
-    return (
-      <Path
-        d={pathFromPoints(stroke.points)}
-        stroke={stroke.color}
-        strokeWidth={stroke.width}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        fill="none"
-      />
-    );
-  }
-
-  return (
-    <G>
-      {stroke.points.map((point, index) => {
-        if (index === 0) {
-          return null;
-        }
-
-        const previousPoint =
-          stroke.points[index - 1];
-        const previousFactor =
-          getWidthFactorFromPressure(
-            previousPoint.pressure,
-            mode,
-          );
-        const currentFactor =
-          getWidthFactorFromPressure(
-            point.pressure,
-            mode,
-          );
-        const segmentWidth = Math.max(
-          1,
-          stroke.width *
-            ((previousFactor + currentFactor) / 2),
-        );
-
-        return (
-          <Path
-            key={`${stroke.id}-${index}`}
-            d={`M ${previousPoint.x.toFixed(1)} ${previousPoint.y.toFixed(1)} L ${point.x.toFixed(1)} ${point.y.toFixed(1)}`}
-            stroke={stroke.color}
-            strokeWidth={segmentWidth}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            fill="none"
-          />
-        );
-      })}
-    </G>
-  );
-}
-
 export function PencilKitDrawingScreen({
   onBack,
   onSaved,
@@ -219,7 +121,11 @@ export function PencilKitDrawingScreen({
       '#18B7AA',
   );
   const [brushWidth, setBrushWidth] = useState(6);
+  const [selectedBrush, setSelectedBrush] =
+    useState<BrushType>('pen');
   const [stylusDetected, setStylusDetected] = useState(false);
+  const activeBrushPreset =
+    getBrushPreset(selectedBrush);
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const layout = useResponsiveLayout();
   const isWideLayout = layout.isTablet && layout.isLandscape;
@@ -256,12 +162,19 @@ export function PencilKitDrawingScreen({
   const beginStroke = (sample: BrushInputSample) => {
     const x = Math.max(0, Math.min(canvasSize, sample.x));
     const y = Math.max(0, Math.min(canvasSize, sample.y));
-    const mode: BrushPressureMode = sample.isStylus
-      ? 'stylus'
-      : 'velocity';
+    const brushPreset =
+      getBrushPreset(selectedBrush);
+    const mode: BrushPressureMode =
+      !brushPreset.usesPressure
+        ? 'none'
+        : sample.isStylus
+          ? 'stylus'
+          : 'velocity';
     const initialPressure = sample.isStylus
       ? normalizePressure(sample.pressure)
-      : VELOCITY_DEFAULT_PRESSURE;
+      : getDefaultVelocityPressure(
+          brushPreset.id,
+        );
     const timestamp = Number.isFinite(sample.timestamp)
       ? sample.timestamp
       : Date.now();
@@ -269,15 +182,22 @@ export function PencilKitDrawingScreen({
     const stroke: Stroke = {
       id: `${Date.now()}-${Math.random()}`,
       color: currentColor,
-      width: s(brushWidth),
+      width: s(
+        brushWidth *
+          brushPreset.widthScale,
+      ),
       points: [
         {
           x,
           y,
-          pressure: initialPressure,
+          pressure:
+            mode === 'none'
+              ? undefined
+              : initialPressure,
         },
       ],
       pressureMode: mode,
+      brushType: brushPreset.id,
     };
 
     activeStrokeRef.current = stroke;
@@ -318,9 +238,11 @@ export function PencilKitDrawingScreen({
       ? sample.timestamp
       : Date.now();
     const previousPressure = last?.pressure;
-    let nextPressure: number;
+    let nextPressure: number | undefined;
 
-    if (active.pressureMode === 'velocity') {
+    if (active.pressureMode === 'none') {
+      nextPressure = undefined;
+    } else if (active.pressureMode === 'velocity') {
       const previousTime = last?.time ?? timestamp;
       const deltaTime = Math.max(1, timestamp - previousTime);
       const speed = distanceFromLast / deltaTime;
@@ -347,7 +269,11 @@ export function PencilKitDrawingScreen({
     const point: Point = {
       x,
       y,
-      pressure: nextPressure,
+      ...(typeof nextPressure === 'number'
+        ? {
+            pressure: nextPressure,
+          }
+        : {}),
     };
 
     active.points = [...active.points, point];
@@ -355,7 +281,7 @@ export function PencilKitDrawingScreen({
       x,
       y,
       time: timestamp,
-      pressure: nextPressure,
+      pressure: nextPressure ?? 0.5,
     };
 
     setStrokes((current) =>
@@ -673,7 +599,7 @@ export function PencilKitDrawingScreen({
               pointerEvents="none"
             >
               {strokes.map((stroke) => (
-                <AndroidStrokeShape
+                <AndroidBrushStroke
                   key={stroke.id}
                   stroke={stroke}
                 />
@@ -712,7 +638,27 @@ export function PencilKitDrawingScreen({
               />
             ))}
           </View>
-          <Text style={styles.sectionLabel}>画笔 · 线条粗细</Text>
+          <Text
+            style={[
+              styles.sectionLabel,
+              styles.sectionLabelSpaced,
+            ]}
+          >
+            画笔类型
+          </Text>
+          <BrushPicker
+            value={selectedBrush}
+            onChange={setSelectedBrush}
+          />
+
+          <Text
+            style={[
+              styles.sectionLabel,
+              styles.sectionLabelSpaced,
+            ]}
+          >
+            画笔 · 线条粗细
+          </Text>
           <View style={styles.brushRow}>
             {brushSizes.map((brush) => (
               <TouchableOpacity
@@ -728,9 +674,11 @@ export function PencilKitDrawingScreen({
             ))}
           </View>
           <Text style={styles.pressureHint}>
-            {stylusDetected
-              ? '已识别手写笔压力'
-              : '手写笔支持压感，手指可慢画变粗'}
+            {!activeBrushPreset.usesPressure
+              ? '马克笔保持均匀笔幅'
+              : stylusDetected
+                ? '已识别手写笔压力'
+                : '手写笔支持压感，手指可慢画变粗'}
           </Text>
         </View>
 
@@ -965,6 +913,7 @@ const styles = StyleSheet.create({
     borderColor: '#EBE4D8',
   },
   sectionLabel: { fontSize: fs(12), fontWeight: '700', color: '#78735F', marginBottom: vs(8) },
+  sectionLabelSpaced: { marginTop: vs(12) },
   pressureHint: {
     marginTop: vs(8),
     fontSize: fs(11),

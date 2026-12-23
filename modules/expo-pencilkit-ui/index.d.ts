@@ -86,6 +86,14 @@ export interface PencilKitViewProps {
   onCanRedoChanged?: (event: NativeEvent<CanRedoChangedEvent>) => void;
 }
 
+export type PencilKitInkType =
+  | 'pen'
+  | 'pencil'
+  | 'watercolor'
+  | 'marker'
+  | 'fountainPen'
+  | 'crayon';
+
 export interface PencilKitViewRef {
   setupToolPicker(): Promise<void>;
   clearDrawing(): Promise<void>;
@@ -101,6 +109,11 @@ export interface PencilKitViewRef {
   setCanvasBackgroundColor(colorString: string): Promise<void>;
   getCanvasBackgroundColor(): Promise<string>;
   showColorPicker(): Promise<void>;
+  setInkingTool(
+    inkType: PencilKitInkType,
+    colorString?: string,
+    width?: number,
+  ): Promise<void>;
 }
 
 export const PencilKitView: ForwardRefExoticComponent<PencilKitViewProps & RefAttributes<PencilKitViewRef>>;

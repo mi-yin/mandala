@@ -1,10 +1,12 @@
+import {
+  getBrushPreset,
+  getBrushPressureRange,
+} from '../data/brushCatalog';
+
 export type BrushPressureMode =
   | 'stylus'
   | 'velocity'
   | 'none';
-
-const STYLUS_MIN_FACTOR = 0.3;
-const STYLUS_MAX_FACTOR = 1.6;
 
 const VELOCITY_MIN_FACTOR = 0.55;
 const VELOCITY_MAX_FACTOR = 1.25;
@@ -92,9 +94,30 @@ export function getVelocityPressure(
 export const VELOCITY_DEFAULT_PRESSURE =
   velocityFactorToPressure(1);
 
+export function getDefaultVelocityPressure(
+  brushType?: string | null,
+) {
+  const preset = getBrushPreset(brushType);
+
+  if (!preset.usesPressure) {
+    return 0.5;
+  }
+
+  const [min, max] =
+    preset.velocityRange;
+  const range = max - min;
+
+  if (range <= 0) {
+    return 0.5;
+  }
+
+  return clamp((1 - min) / range, 0, 1);
+}
+
 export function getWidthFactorFromPressure(
   pressure: number | undefined,
   mode: BrushPressureMode | undefined,
+  brushType?: string | null,
 ) {
   if (
     typeof pressure !== 'number' ||
@@ -105,21 +128,16 @@ export function getWidthFactorFromPressure(
     return 1;
   }
 
-  const normalized = clamp(pressure, 0, 1);
+  const [min, max] = getBrushPressureRange(
+    brushType,
+    mode,
+  );
 
-  if (mode === 'velocity') {
-    return (
-      VELOCITY_MIN_FACTOR +
-      normalized *
-        (VELOCITY_MAX_FACTOR -
-          VELOCITY_MIN_FACTOR)
-    );
+  if (min === max) {
+    return min;
   }
 
-  return (
-    STYLUS_MIN_FACTOR +
-    normalized *
-      (STYLUS_MAX_FACTOR -
-        STYLUS_MIN_FACTOR)
-  );
+  const normalized = clamp(pressure, 0, 1);
+
+  return min + normalized * (max - min);
 }

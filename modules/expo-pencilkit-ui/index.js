@@ -140,6 +140,19 @@ const PencilKitView = React.forwardRef((props, ref) => {
           }
         }
       },
+      setInkingTool: async (inkType, colorString, width) => {
+        if (Platform.OS === 'ios' && ExpoPencilKit && viewRef.current) {
+          const viewTag = findNodeHandle(viewRef.current);
+          if (viewTag) {
+            await ExpoPencilKit.setInkingTool(
+              viewTag,
+              inkType,
+              colorString ?? null,
+              width ?? null,
+            );
+          }
+        }
+      },
     }),
     [],
   );

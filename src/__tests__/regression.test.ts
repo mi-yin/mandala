@@ -8,6 +8,7 @@ import {
 } from '../utils/androidStrokeColors';
 import {
   VELOCITY_DEFAULT_PRESSURE,
+  getDefaultVelocityPressure,
   getVelocityFactor,
   getVelocityPressure,
   getWidthFactorFromPressure,
@@ -15,6 +16,16 @@ import {
   smoothPressure,
   velocityFactorToPressure,
 } from '../utils/androidBrushPressure';
+import {
+  brushCatalog,
+  getBrushPreset,
+  isBrushType,
+} from '../data/brushCatalog';
+import {
+  buildBrushPrimitives,
+  countBrushPrimitives,
+  type BrushRenderStroke,
+} from '../utils/androidBrushRenderer';
 import {
   TABLET_MIN_SHORT_SIDE,
   getResponsiveLayout,
@@ -318,6 +329,383 @@ describe('Android 画笔压力与速度换算回归', () => {
   });
 });
 
+describe('多画笔目录与压力范围回归', () => {
+  it('提供 7 种画笔且 id 唯一、字段合法', () => {
+    expect(brushCatalog).toHaveLength(7);
+
+    const ids = brushCatalog.map(
+      (preset) => preset.id,
+    );
+
+    expect(new Set(ids).size).toBe(7);
+    expect(ids).toEqual(
+      expect.arrayContaining([
+        'pen',
+        'pencil',
+        'watercolor',
+        'marker',
+        'inkBrush',
+        'crayon',
+        'airbrush',
+      ]),
+    );
+
+    brushCatalog.forEach((preset) => {
+      expect(preset.name.length).toBeGreaterThan(0);
+      expect(preset.description.length).toBeGreaterThan(
+        0,
+      );
+      expect(preset.widthScale).toBeGreaterThan(0);
+      expect(preset.opacity).toBeGreaterThan(0);
+      expect(preset.opacity).toBeLessThanOrEqual(1);
+      expect(preset.stylusRange[0]).toBeLessThanOrEqual(
+        preset.stylusRange[1],
+      );
+      expect(preset.velocityRange[0]).toBeLessThanOrEqual(
+        preset.velocityRange[1],
+      );
+      expect(
+        [
+          'pen',
+          'pencil',
+          'watercolor',
+          'marker',
+          'fountainPen',
+          'crayon',
+        ],
+      ).toContain(preset.iosInkType);
+    });
+  });
+
+  it('未知或缺失画笔类型回退到线稿笔', () => {
+    expect(getBrushPreset(undefined).id).toBe(
+      'pen',
+    );
+    expect(getBrushPreset(null).id).toBe('pen');
+    expect(getBrushPreset('unknown').id).toBe(
+      'pen',
+    );
+    expect(isBrushType('watercolor')).toBe(true);
+    expect(isBrushType('unknown')).toBe(false);
+  });
+
+  it('各画笔压力倍率按自身范围映射', () => {
+    expect(
+      getWidthFactorFromPressure(
+        0,
+        'stylus',
+        'inkBrush',
+      ),
+    ).toBeCloseTo(0.15, 6);
+    expect(
+      getWidthFactorFromPressure(
+        1,
+        'stylus',
+        'inkBrush',
+      ),
+    ).toBeCloseTo(2, 6);
+    expect(
+      getWidthFactorFromPressure(
+        0,
+        'stylus',
+        'watercolor',
+      ),
+    ).toBeCloseTo(0.75, 6);
+    expect(
+      getWidthFactorFromPressure(
+        1,
+        'stylus',
+        'watercolor',
+      ),
+    ).toBeCloseTo(1.35, 6);
+    expect(
+      getWidthFactorFromPressure(
+        0,
+        'velocity',
+        'pencil',
+      ),
+    ).toBeCloseTo(0.7, 6);
+    expect(
+      getWidthFactorFromPressure(
+        1,
+        'velocity',
+        'pencil',
+      ),
+    ).toBeCloseTo(1.15, 6);
+  });
+
+  it('马克笔不响应压力，始终返回固定倍率 1', () => {
+    expect(
+      getWidthFactorFromPressure(
+        0,
+        'stylus',
+        'marker',
+      ),
+    ).toBe(1);
+    expect(
+      getWidthFactorFromPressure(
+        1,
+        'velocity',
+        'marker',
+      ),
+    ).toBe(1);
+    expect(
+      getDefaultVelocityPressure('marker'),
+    ).toBe(0.5);
+  });
+
+  it('各画笔默认速度压力都能还原基础宽度倍率 1', () => {
+    brushCatalog.forEach((preset) => {
+      const pressure =
+        getDefaultVelocityPressure(preset.id);
+      const factor =
+        getWidthFactorFromPressure(
+          pressure,
+          'velocity',
+          preset.id,
+        );
+
+      if (preset.usesPressure) {
+        expect(factor).toBeCloseTo(1, 5);
+      } else {
+        expect(factor).toBe(1);
+      }
+    });
+  });
+});
+
+describe('Android 多画笔质感渲染回归', () => {
+  const baseStroke: BrushRenderStroke = {
+    id: 'brush-test',
+    color: '#18B7AA',
+    width: 8,
+    points: [
+      { x: 10, y: 20, pressure: 0.2 },
+      { x: 30, y: 20, pressure: 0.5 },
+      { x: 50, y: 30, pressure: 0.8 },
+    ],
+    pressureMode: 'stylus',
+  };
+
+  function makeStroke(
+    brushType: string,
+    overrides: Partial<BrushRenderStroke> = {},
+  ): BrushRenderStroke {
+    return {
+      ...baseStroke,
+      brushType,
+      ...overrides,
+    };
+  }
+
+  it('旧笔迹缺少 brushType 时按线稿笔渲染', () => {
+    const legacy = makeStroke('');
+    const pen = makeStroke('pen');
+
+    expect(buildBrushPrimitives(legacy)).toEqual(
+      buildBrushPrimitives(pen),
+    );
+  });
+
+  it('无压力旧笔迹渲染为单条等宽 Path', () => {
+    const primitives = buildBrushPrimitives({
+      ...baseStroke,
+      brushType: 'pen',
+      pressureMode: undefined,
+      points: [
+        { x: 0, y: 0 },
+        { x: 20, y: 20 },
+      ],
+    });
+
+    expect(primitives).toHaveLength(1);
+    expect(primitives[0].kind).toBe('path');
+
+    if (primitives[0].kind === 'path') {
+      expect(primitives[0].strokeWidth).toBe(
+        8,
+      );
+      expect(primitives[0].opacity).toBe(1);
+    }
+  });
+
+  it('马克笔忽略压力变化，只生成一条等宽路径', () => {
+    const primitives = buildBrushPrimitives(
+      makeStroke('marker'),
+    );
+
+    expect(primitives).toHaveLength(1);
+    expect(primitives[0].kind).toBe('path');
+
+    if (primitives[0].kind === 'path') {
+      expect(primitives[0].strokeWidth).toBe(
+        8,
+      );
+      expect(primitives[0].opacity).toBeCloseTo(
+        0.72,
+        6,
+      );
+    }
+  });
+
+  it('水彩生成多层半透明路径与晕染点', () => {
+    const primitives = buildBrushPrimitives(
+      makeStroke('watercolor'),
+    );
+    const paths = primitives.filter(
+      (item) => item.kind === 'path',
+    );
+
+    expect(paths.length).toBeGreaterThanOrEqual(
+      3,
+    );
+    expect(
+      primitives.some(
+        (item) => item.kind === 'circle',
+      ),
+    ).toBe(true);
+    primitives.forEach((item) => {
+      expect(item.opacity).toBeGreaterThan(0);
+      expect(item.opacity).toBeLessThanOrEqual(1);
+    });
+
+    if (
+      paths[0].kind === 'path' &&
+      paths[1].kind === 'path' &&
+      paths[2].kind === 'path'
+    ) {
+      expect(paths[0].strokeWidth).toBeGreaterThan(
+        paths[2].strokeWidth,
+      );
+    }
+  });
+
+  it('彩铅包含基础路径与确定性颗粒', () => {
+    const first = buildBrushPrimitives(
+      makeStroke('pencil'),
+    );
+    const second = buildBrushPrimitives(
+      makeStroke('pencil'),
+    );
+
+    expect(
+      first.some((item) => item.kind === 'path'),
+    ).toBe(true);
+    expect(
+      first.some((item) => item.kind === 'circle'),
+    ).toBe(true);
+    expect(first).toEqual(second);
+  });
+
+  it('蜡笔包含虚线粗糙层与颗粒', () => {
+    const primitives = buildBrushPrimitives(
+      makeStroke('crayon'),
+    );
+
+    expect(
+      primitives.some(
+        (item) =>
+          item.kind === 'path' &&
+          item.strokeDasharray === '2 5',
+      ),
+    ).toBe(true);
+    expect(
+      primitives.some(
+        (item) => item.kind === 'circle',
+      ),
+    ).toBe(true);
+  });
+
+  it('毛笔首尾收笔并保持宽度合法', () => {
+    const primitives = buildBrushPrimitives(
+      makeStroke('inkBrush'),
+    );
+
+    expect(primitives.length).toBeGreaterThan(0);
+    primitives.forEach((item) => {
+      if (item.kind === 'path') {
+        expect(item.strokeWidth).toBeGreaterThan(
+          0,
+        );
+        expect(Number.isFinite(item.strokeWidth)).toBe(
+          true,
+        );
+      }
+    });
+  });
+
+  it('柔雾喷枪生成多层低透明度路径', () => {
+    const primitives = buildBrushPrimitives(
+      makeStroke('airbrush'),
+    );
+    const paths = primitives.filter(
+      (item) => item.kind === 'path',
+    );
+
+    expect(paths.length).toBeGreaterThanOrEqual(
+      4,
+    );
+    primitives.forEach((item) => {
+      expect(item.opacity).toBeLessThanOrEqual(
+        0.12,
+      );
+    });
+  });
+
+  it('单点笔迹生成圆形，空笔迹安全返回空数组', () => {
+    const singlePoint = buildBrushPrimitives(
+      makeStroke('pen', {
+        points: [
+          { x: 12, y: 18, pressure: 0.6 },
+        ],
+      }),
+    );
+    const emptyStroke = buildBrushPrimitives(
+      makeStroke('pen', {
+        points: [],
+      }),
+    );
+
+    expect(singlePoint).toHaveLength(1);
+    expect(singlePoint[0].kind).toBe('circle');
+    expect(emptyStroke).toEqual([]);
+    expect(
+      countBrushPrimitives(makeStroke('pencil')),
+    ).toBe(
+      buildBrushPrimitives(
+        makeStroke('pencil'),
+      ).length,
+    );
+  });
+
+  it('所有画笔对示例笔迹都能生成合法渲染元素', () => {
+    brushCatalog.forEach((preset) => {
+      const primitives = buildBrushPrimitives(
+        makeStroke(preset.id),
+      );
+
+      expect(primitives.length).toBeGreaterThan(
+        0,
+      );
+      primitives.forEach((item) => {
+        expect(item.opacity).toBeGreaterThan(0);
+        expect(item.opacity).toBeLessThanOrEqual(1);
+
+        if (item.kind === 'path') {
+          expect(
+            Number.isFinite(item.strokeWidth),
+          ).toBe(true);
+          expect(item.strokeWidth).toBeGreaterThan(
+            0,
+          );
+        } else {
+          expect(item.r).toBeGreaterThan(0);
+        }
+      });
+    });
+  });
+});
+
 describe('Android 新旧笔迹数据兼容回归', () => {
   const baseStrokes: AndroidStroke[] = [
     {
@@ -362,12 +750,13 @@ describe('Android 新旧笔迹数据兼容回归', () => {
     ).toBeNull();
   });
 
-  it('带 pressure 与 pressureMode 的新笔迹不影响色彩分析', () => {
+  it('带 pressure、pressureMode 与 brushType 的新笔迹不影响色彩分析', () => {
     const pressureStrokes = [
       {
         color: '#18B7AA',
         width: 6,
         pressureMode: 'stylus',
+        brushType: 'watercolor',
         points: [
           {
             x: 10,
@@ -462,6 +851,7 @@ describe('Android 新旧笔迹数据兼容回归', () => {
           color: '#36A3FF',
           width: 9,
           pressureMode: 'stylus',
+          brushType: 'pencil',
           points: [
             {
               x: 1.5,
@@ -489,6 +879,9 @@ describe('Android 新旧笔迹数据兼容回归', () => {
     expect(parsed.strokes[0].width).toBe(9);
     expect(parsed.strokes[0].pressureMode).toBe(
       'stylus',
+    );
+    expect(parsed.strokes[0].brushType).toBe(
+      'pencil',
     );
     expect(
       parsed.strokes[0].points[0].pressure,
