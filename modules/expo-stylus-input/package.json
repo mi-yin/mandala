@@ -1,0 +1,17 @@
+{
+  "name": "expo-stylus-input",
+  "version": "1.0.0",
+  "description": "Local Expo module that exposes Android stylus pressure and touch events to JS.",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "expo": {
+    "platforms": [
+      "android"
+    ]
+  },
+  "peerDependencies": {
+    "expo": "*",
+    "react": "*",
+    "react-native": "*"
+  }
+}

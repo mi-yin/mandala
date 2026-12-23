@@ -11,10 +11,23 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Circle, G, Path } from 'react-native-svg';
 import { captureRef } from 'react-native-view-shot';
 
+import {
+  AndroidStylusCanvas,
+  isNativeStylusInputAvailable,
+} from '../components/AndroidStylusCanvas';
 import { ScreenContainer } from '../components/layout/ScreenContainer';
+import type { StylusInputPayload } from '../../modules/expo-stylus-input';
+import {
+  VELOCITY_DEFAULT_PRESSURE,
+  getVelocityPressure,
+  getWidthFactorFromPressure,
+  normalizePressure,
+  smoothPressure,
+  type BrushPressureMode,
+} from '../utils/androidBrushPressure';
 import { saveFinishedArtwork } from '../utils/saveFinishedArtwork';
 import { analyzeAndroidStrokeColors } from '../utils/androidStrokeColors';
 import { getPatternById } from '../data/patternCatalog';
@@ -38,6 +51,7 @@ import type { DrawingDraftPayload } from '../storage/drawingDraftStore';
 type Point = {
   x: number;
   y: number;
+  pressure?: number;
 };
 
 type Stroke = {
@@ -45,6 +59,22 @@ type Stroke = {
   color: string;
   width: number;
   points: Point[];
+  pressureMode?: BrushPressureMode;
+};
+
+type BrushInputSample = {
+  x: number;
+  y: number;
+  pressure: number;
+  isStylus: boolean;
+  timestamp: number;
+};
+
+type InputHandlers = {
+  begin: (sample: BrushInputSample) => void;
+  extend: (sample: BrushInputSample) => void;
+  finish: () => void;
+  cancel: () => void;
 };
 
 type PencilKitDrawingScreenProps = {
@@ -87,6 +117,94 @@ function pathFromPoints(points: Point[]) {
   ].join(' ');
 }
 
+function AndroidStrokeShape({
+  stroke,
+}: {
+  stroke: Stroke;
+}) {
+  if (!stroke.points.length) {
+    return null;
+  }
+
+  const [firstPoint] = stroke.points;
+  const mode = stroke.pressureMode;
+
+  if (stroke.points.length === 1) {
+    const factor = getWidthFactorFromPressure(
+      firstPoint.pressure,
+      mode,
+    );
+
+    return (
+      <Circle
+        cx={firstPoint.x}
+        cy={firstPoint.y}
+        r={Math.max(1, (stroke.width * factor) / 2)}
+        fill={stroke.color}
+      />
+    );
+  }
+
+  const hasVariableWidth =
+    Boolean(mode && mode !== 'none') &&
+    stroke.points.some(
+      (point) => typeof point.pressure === 'number',
+    );
+
+  if (!hasVariableWidth) {
+    return (
+      <Path
+        d={pathFromPoints(stroke.points)}
+        stroke={stroke.color}
+        strokeWidth={stroke.width}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        fill="none"
+      />
+    );
+  }
+
+  return (
+    <G>
+      {stroke.points.map((point, index) => {
+        if (index === 0) {
+          return null;
+        }
+
+        const previousPoint =
+          stroke.points[index - 1];
+        const previousFactor =
+          getWidthFactorFromPressure(
+            previousPoint.pressure,
+            mode,
+          );
+        const currentFactor =
+          getWidthFactorFromPressure(
+            point.pressure,
+            mode,
+          );
+        const segmentWidth = Math.max(
+          1,
+          stroke.width *
+            ((previousFactor + currentFactor) / 2),
+        );
+
+        return (
+          <Path
+            key={`${stroke.id}-${index}`}
+            d={`M ${previousPoint.x.toFixed(1)} ${previousPoint.y.toFixed(1)} L ${point.x.toFixed(1)} ${point.y.toFixed(1)}`}
+            stroke={stroke.color}
+            strokeWidth={segmentWidth}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+          />
+        );
+      })}
+    </G>
+  );
+}
+
 export function PencilKitDrawingScreen({
   onBack,
   onSaved,
@@ -101,6 +219,7 @@ export function PencilKitDrawingScreen({
       '#18B7AA',
   );
   const [brushWidth, setBrushWidth] = useState(6);
+  const [stylusDetected, setStylusDetected] = useState(false);
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const layout = useResponsiveLayout();
   const isWideLayout = layout.isTablet && layout.isLandscape;
@@ -117,6 +236,12 @@ export function PencilKitDrawingScreen({
 
   const activeStrokeRef = useRef<Stroke | null>(null);
   const canvasOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const lastInputRef = useRef<{
+    x: number;
+    y: number;
+    time: number;
+    pressure: number;
+  } | null>(null);
   const creationStartedAtRef = useRef(Date.now());
   const captureTargetRef = useRef<View>(null);
 
@@ -127,6 +252,159 @@ export function PencilKitDrawingScreen({
         : undefined,
     [pattern?.id],
   );
+
+  const beginStroke = (sample: BrushInputSample) => {
+    const x = Math.max(0, Math.min(canvasSize, sample.x));
+    const y = Math.max(0, Math.min(canvasSize, sample.y));
+    const mode: BrushPressureMode = sample.isStylus
+      ? 'stylus'
+      : 'velocity';
+    const initialPressure = sample.isStylus
+      ? normalizePressure(sample.pressure)
+      : VELOCITY_DEFAULT_PRESSURE;
+    const timestamp = Number.isFinite(sample.timestamp)
+      ? sample.timestamp
+      : Date.now();
+
+    const stroke: Stroke = {
+      id: `${Date.now()}-${Math.random()}`,
+      color: currentColor,
+      width: s(brushWidth),
+      points: [
+        {
+          x,
+          y,
+          pressure: initialPressure,
+        },
+      ],
+      pressureMode: mode,
+    };
+
+    activeStrokeRef.current = stroke;
+    lastInputRef.current = {
+      x,
+      y,
+      time: timestamp,
+      pressure: initialPressure,
+    };
+
+    if (sample.isStylus) {
+      setStylusDetected(true);
+    }
+
+    setRedoStack([]);
+    setStrokes((current) => [...current, stroke]);
+  };
+
+  const extendStroke = (sample: BrushInputSample) => {
+    const active = activeStrokeRef.current;
+
+    if (!active) {
+      return;
+    }
+
+    const x = Math.max(0, Math.min(canvasSize, sample.x));
+    const y = Math.max(0, Math.min(canvasSize, sample.y));
+    const last = lastInputRef.current;
+    const distanceFromLast = last
+      ? Math.hypot(x - last.x, y - last.y)
+      : 0;
+
+    if (last && distanceFromLast < 0.6) {
+      return;
+    }
+
+    const timestamp = Number.isFinite(sample.timestamp)
+      ? sample.timestamp
+      : Date.now();
+    const previousPressure = last?.pressure;
+    let nextPressure: number;
+
+    if (active.pressureMode === 'velocity') {
+      const previousTime = last?.time ?? timestamp;
+      const deltaTime = Math.max(1, timestamp - previousTime);
+      const speed = distanceFromLast / deltaTime;
+      const targetPressure = getVelocityPressure(speed);
+
+      nextPressure = smoothPressure(
+        previousPressure,
+        targetPressure,
+        0.35,
+      );
+    } else {
+      const normalized = normalizePressure(
+        sample.pressure,
+        previousPressure ?? 0.5,
+      );
+
+      nextPressure = smoothPressure(
+        previousPressure,
+        normalized,
+        0.35,
+      );
+    }
+
+    const point: Point = {
+      x,
+      y,
+      pressure: nextPressure,
+    };
+
+    active.points = [...active.points, point];
+    lastInputRef.current = {
+      x,
+      y,
+      time: timestamp,
+      pressure: nextPressure,
+    };
+
+    setStrokes((current) =>
+      current.map((stroke) =>
+        stroke.id === active.id
+          ? {
+              ...active,
+              points: [...active.points],
+            }
+          : stroke,
+      ),
+    );
+  };
+
+  const finishStroke = () => {
+    activeStrokeRef.current = null;
+    lastInputRef.current = null;
+    canvasOriginRef.current = null;
+  };
+
+  const inputHandlersRef = useRef<InputHandlers>({
+    begin: beginStroke,
+    extend: extendStroke,
+    finish: finishStroke,
+    cancel: finishStroke,
+  });
+
+  inputHandlersRef.current = {
+    begin: beginStroke,
+    extend: extendStroke,
+    finish: finishStroke,
+    cancel: finishStroke,
+  };
+
+  const handleStylusDown = (payload: StylusInputPayload) => {
+    inputHandlersRef.current.begin(payload);
+  };
+
+  const handleStylusMove = (payload: StylusInputPayload) => {
+    inputHandlersRef.current.extend(payload);
+  };
+
+  const handleStylusUp = (_payload: StylusInputPayload) => {
+    inputHandlersRef.current.finish();
+  };
+
+  const handleStylusCancel = () => {
+    inputHandlersRef.current.cancel();
+  };
 
   const panResponder = useMemo(
     () =>
@@ -140,62 +418,39 @@ export function PencilKitDrawingScreen({
             x: pageX - locationX,
             y: pageY - locationY,
           };
-          const point = {
-            x: Math.max(0, Math.min(canvasSize, locationX)),
-            y: Math.max(0, Math.min(canvasSize, locationY)),
-          };
-
-          const stroke: Stroke = {
-            id: `${Date.now()}-${Math.random()}`,
-            color: currentColor,
-            width: s(brushWidth),
-            points: [point],
-          };
-
-          activeStrokeRef.current = stroke;
-          setRedoStack([]);
-          setStrokes((current) => [...current, stroke]);
+          inputHandlersRef.current.begin({
+            x: locationX,
+            y: locationY,
+            pressure: 0.5,
+            isStylus: false,
+            timestamp: Date.now(),
+          });
         },
 
         onPanResponderMove: (event) => {
-          const active = activeStrokeRef.current;
-
-          if (!active) {
+          const origin = canvasOriginRef.current;
+          if (!origin) {
             return;
           }
 
-          const origin = canvasOriginRef.current;
-          if (!origin) return;
-          const point = {
-            x: Math.max(0, Math.min(canvasSize, event.nativeEvent.pageX - origin.x)),
-            y: Math.max(0, Math.min(canvasSize, event.nativeEvent.pageY - origin.y)),
-          };
-
-          active.points = [...active.points, point];
-
-          setStrokes((current) =>
-            current.map((stroke) =>
-              stroke.id === active.id
-                ? {
-                    ...active,
-                    points: [...active.points],
-                  }
-                : stroke,
-            ),
-          );
+          inputHandlersRef.current.extend({
+            x: event.nativeEvent.pageX - origin.x,
+            y: event.nativeEvent.pageY - origin.y,
+            pressure: 0.5,
+            isStylus: false,
+            timestamp: Date.now(),
+          });
         },
 
         onPanResponderRelease: () => {
-          activeStrokeRef.current = null;
-          canvasOriginRef.current = null;
+          inputHandlersRef.current.finish();
         },
 
         onPanResponderTerminate: () => {
-          activeStrokeRef.current = null;
-          canvasOriginRef.current = null;
+          inputHandlersRef.current.cancel();
         },
       }),
-    [currentColor, brushWidth, canvasSize],
+    [],
   );
 
   const handleUndo = () => {
@@ -236,6 +491,7 @@ export function PencilKitDrawingScreen({
           text: '清空',
           style: 'destructive',
           onPress: () => {
+            inputHandlersRef.current.finish();
             setStrokes([]);
             setRedoStack([]);
           },
@@ -407,7 +663,9 @@ export function PencilKitDrawingScreen({
 
           <View
             style={StyleSheet.absoluteFill}
-            {...panResponder.panHandlers}
+            {...(isNativeStylusInputAvailable
+              ? {}
+              : panResponder.panHandlers)}
           >
             <Svg
               width="100%"
@@ -415,17 +673,22 @@ export function PencilKitDrawingScreen({
               pointerEvents="none"
             >
               {strokes.map((stroke) => (
-                <Path
+                <AndroidStrokeShape
                   key={stroke.id}
-                  d={pathFromPoints(stroke.points)}
-                  stroke={stroke.color}
-                  strokeWidth={stroke.width}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  fill="none"
+                  stroke={stroke}
                 />
               ))}
             </Svg>
+
+            {isNativeStylusInputAvailable ? (
+              <AndroidStylusCanvas
+                style={StyleSheet.absoluteFill}
+                onDown={handleStylusDown}
+                onMove={handleStylusMove}
+                onUp={handleStylusUp}
+                onCancel={handleStylusCancel}
+              />
+            ) : null}
           </View>
         </View>
 
@@ -464,6 +727,11 @@ export function PencilKitDrawingScreen({
               </TouchableOpacity>
             ))}
           </View>
+          <Text style={styles.pressureHint}>
+            {stylusDetected
+              ? '已识别手写笔压力'
+              : '手写笔支持压感，手指可慢画变粗'}
+          </Text>
         </View>
 
         <View style={styles.toolbar}>
@@ -697,6 +965,12 @@ const styles = StyleSheet.create({
     borderColor: '#EBE4D8',
   },
   sectionLabel: { fontSize: fs(12), fontWeight: '700', color: '#78735F', marginBottom: vs(8) },
+  pressureHint: {
+    marginTop: vs(8),
+    fontSize: fs(11),
+    lineHeight: fs(15),
+    color: mobileColors.muted,
+  },
   swatchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: vs(12) },
   brushRow: { flexDirection: 'row', gap: s(8), height: vs(50) },
 
