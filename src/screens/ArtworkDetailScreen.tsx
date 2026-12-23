@@ -2,6 +2,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { MandalaBloom3D } from '../components/MandalaBloom3D/MandalaBloom3D';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ScreenContainer } from '../components/layout/ScreenContainer';
+import { useResponsiveLayout } from '../styles/responsive';
 import {
   getArtworkDateLabel,
   updateSavedArtworkFavorite,
@@ -133,6 +135,17 @@ export function ArtworkDetailScreen({
   onPrivacyChange,
   onDelete,
 }: ArtworkDetailScreenProps) {
+  const layout = useResponsiveLayout();
+
+  const contentWidth =
+    Math.min(layout.width, layout.contentMaxWidth) -
+    layout.contentPadding * 2;
+
+  const bloomSize = Math.min(
+    layout.isTablet && layout.isLandscape ? 380 : 350,
+    contentWidth,
+  );
+
   const colorAnalysis = artwork.analysis.color;
   const language = artwork.analysis.flowerLanguage;
   const report = artwork.analysis.report;
@@ -431,11 +444,21 @@ export function ArtworkDetailScreen({
 
 
   return (
-    <View style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+    <ScreenContainer horizontalPadding={false} backgroundColor="#FAFBFB">
+      <ScrollView
+        contentContainerStyle={[
+          styles.content,
+          {
+            maxWidth: undefined,
+            paddingHorizontal: layout.contentPadding,
+            paddingTop: layout.isTablet ? 14 : 16,
+          },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
         <View style={styles.topBar}>
           <TouchableOpacity style={styles.iconButton} onPress={onBack} activeOpacity={0.75}>
-            <Ionicons name="chevron-back" size={30} color="#263238" />
+            <Ionicons name="chevron-back" size={24} color="#263238" />
           </TouchableOpacity>
           <Text style={styles.title}>作品详情</Text>
           <View style={styles.topActions}>
@@ -464,7 +487,7 @@ export function ArtworkDetailScreen({
                     ? 'heart'
                     : 'heart-outline'
                 }
-                size={27}
+                size={24}
                 color={
                   isFavorite
                     ? '#18B7AA'
@@ -490,7 +513,7 @@ export function ArtworkDetailScreen({
                     ? 'hourglass-outline'
                     : 'share-outline'
                 }
-                size={27}
+                size={24}
                 color={
                   isSharing
                     ? '#90A4AE'
@@ -554,7 +577,7 @@ export function ArtworkDetailScreen({
                   ?.accentColor ??
                 '#18B7AA'
               }
-              size={350}
+              size={bloomSize}
               autoPlay
             />
           ) : (
@@ -1121,7 +1144,7 @@ export function ArtworkDetailScreen({
 
 
       </ScrollView>
-    </View>
+    </ScreenContainer>
   );
 }
 
@@ -1132,7 +1155,6 @@ const styles = StyleSheet.create({
   },
   content: {
     width: '100%',
-    maxWidth: 900,
     alignSelf: 'center',
     paddingHorizontal: 24,
     paddingTop: 20,
@@ -1191,7 +1213,7 @@ const styles = StyleSheet.create({
   },
 
   title: {
-    fontSize: 28,
+    fontSize: 24,
     fontWeight: '800',
     color: '#263238',
   },

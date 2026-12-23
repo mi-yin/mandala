@@ -14,6 +14,8 @@ import {
   View,
 } from 'react-native';
 
+import { ScreenContainer } from '../components/layout/ScreenContainer';
+import { useResponsiveLayout } from '../styles/responsive';
 import type { PaperImageAsset } from '../types/paperArtwork';
 
 type UploadPaperArtworkScreenProps = {
@@ -49,6 +51,7 @@ function validateAsset(asset: ImagePicker.ImagePickerAsset) {
 }
 
 export function UploadPaperArtworkScreen({ onBack, onSelected }: UploadPaperArtworkScreenProps) {
+  const layout = useResponsiveLayout();
   const [isOpeningPicker, setIsOpeningPicker] = useState(false);
 
   const chooseFromLibrary = async () => {
@@ -104,12 +107,21 @@ export function UploadPaperArtworkScreen({ onBack, onSelected }: UploadPaperArtw
   };
 
   return (
-    <View style={styles.safe}>
+    <ScreenContainer horizontalPadding={false} backgroundColor="#FAFBFB">
       <StatusBar style="dark" />
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.content,
+          {
+            maxWidth: undefined,
+            paddingHorizontal: layout.contentPadding,
+          },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
         <View style={styles.topBar}>
           <TouchableOpacity style={styles.iconButton} onPress={onBack} activeOpacity={0.75}>
-            <Ionicons name="chevron-back" size={30} color="#263238" />
+            <Ionicons name="chevron-back" size={24} color="#263238" />
           </TouchableOpacity>
           <Text style={styles.pageTitle}>上传纸质作品</Text>
           <View style={styles.iconButton} />
@@ -194,7 +206,7 @@ export function UploadPaperArtworkScreen({ onBack, onSelected }: UploadPaperArtw
           />
         </View>
       </ScrollView>
-    </View>
+    </ScreenContainer>
   );
 }
 

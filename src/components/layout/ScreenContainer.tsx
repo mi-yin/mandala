@@ -15,8 +15,10 @@ import {
 
 import {
   mobileColors,
-  mobileLayout,
 } from '../../styles/mobileTokens';
+import {
+  useResponsiveLayout,
+} from '../../styles/responsive';
 
 type ScreenContainerProps =
   PropsWithChildren<{
@@ -30,6 +32,11 @@ type ScreenContainerProps =
       'right'
     >;
     horizontalPadding?: boolean;
+    /** 使用更宽的内容上限，适合平板横屏的详情、设置等页面。 */
+    wide?: boolean;
+    /** 不限制内容最大宽度。 */
+    fullWidth?: boolean;
+    maxWidth?: number;
   }>;
 
 export function ScreenContainer({
@@ -41,11 +48,19 @@ export function ScreenContainer({
   edges = [
     'top',
     'bottom',
+    'left',
+    'right',
   ],
   horizontalPadding = true,
+  wide = false,
+  fullWidth = false,
+  maxWidth,
 }: ScreenContainerProps) {
   const insets =
     useSafeAreaInsets();
+
+  const layout =
+    useResponsiveLayout();
 
   const useEdge =
     (
@@ -56,6 +71,18 @@ export function ScreenContainer({
         | 'right',
     ) =>
       edges.includes(edge);
+
+  const resolvedMaxWidth =
+    maxWidth ??
+    (fullWidth
+      ? undefined
+      : wide
+        ? Math.min(
+            layout.width -
+              layout.contentPadding * 2,
+            1040,
+          )
+        : layout.contentMaxWidth);
 
   return (
     <View
@@ -86,8 +113,13 @@ export function ScreenContainer({
       <View
         style={[
           styles.content,
-          horizontalPadding &&
-            styles.horizontal,
+          resolvedMaxWidth !== undefined
+            ? { maxWidth: resolvedMaxWidth }
+            : null,
+          horizontalPadding && {
+            paddingHorizontal:
+              layout.contentPadding,
+          },
           contentStyle,
         ]}
       >
@@ -107,14 +139,5 @@ const styles =
       flex: 1,
       width: '100%',
       alignSelf: 'center',
-      maxWidth:
-        mobileLayout
-          .contentMaxWidth,
-    },
-
-    horizontal: {
-      paddingHorizontal:
-        mobileLayout
-          .screenHorizontal,
     },
   });

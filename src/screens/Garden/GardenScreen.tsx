@@ -1,7 +1,9 @@
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ScreenContainer } from '../../components/layout/ScreenContainer';
+import { fs, ms, s, useResponsiveLayout, vs } from '../../styles/responsive';
 import { readSavedArtworks, type SavedArtwork } from '../../storage/savedArtworkStore';
 import { ColorGardenView } from './ColorGardenView';
 import { EmotionGardenView } from './EmotionGardenView';
@@ -18,6 +20,8 @@ type GardenScreenProps = {
 };
 
 export function GardenScreen({ onBack, onStartCreate, onOpenArtwork, activeTab, onChangeTab }: GardenScreenProps) {
+  const layout = useResponsiveLayout();
+  const styles = useMemo(() => createStyles(layout), [layout]);
   const [artworks, setArtworks] = useState<SavedArtwork[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -45,12 +49,12 @@ export function GardenScreen({ onBack, onStartCreate, onOpenArtwork, activeTab, 
   const title = activeTab === 'time' ? '时间花园' : activeTab === 'emotion' ? '情绪花园' : '色彩花园';
 
   return (
-    <View style={styles.safe}>
+    <ScreenContainer horizontalPadding={false} backgroundColor="#FAFBFB">
       <StatusBar style="dark" />
       <View style={styles.container}>
         <View style={styles.topBar}>
           <TouchableOpacity style={styles.iconBtn} onPress={onBack} activeOpacity={0.75}>
-            <Ionicons name="chevron-back" size={34} color="#263238" />
+            <Ionicons name="chevron-back" size={s(24)} color="#263238" />
           </TouchableOpacity>
           <View style={styles.titleWrap}>
             <Text style={styles.title}>{title}</Text>
@@ -74,7 +78,7 @@ export function GardenScreen({ onBack, onStartCreate, onOpenArtwork, activeTab, 
 
       <View style={styles.gardenTabBar}>
         <TouchableOpacity style={styles.gardenTabItem} activeOpacity={0.8} onPress={() => onChangeTab('time')}>
-          <Ionicons name="time-outline" size={28} color={activeTab === 'time' ? '#18B7AA' : '#6F7B82'} />
+          <Ionicons name="time-outline" size={s(22)} color={activeTab === 'time' ? '#18B7AA' : '#6F7B82'} />
           <Text style={activeTab === 'time' ? [styles.gardenTabText, styles.gardenTabTextActive] : styles.gardenTabText}>
             时间
           </Text>
@@ -83,7 +87,7 @@ export function GardenScreen({ onBack, onStartCreate, onOpenArtwork, activeTab, 
         <TouchableOpacity style={styles.gardenTabItem} activeOpacity={0.8} onPress={() => onChangeTab('emotion')}>
           <MaterialCommunityIcons
             name="heart-circle-outline"
-            size={28}
+            size={s(22)}
             color={activeTab === 'emotion' ? '#18B7AA' : '#6F7B82'}
           />
           <Text style={activeTab === 'emotion' ? [styles.gardenTabText, styles.gardenTabTextActive] : styles.gardenTabText}>
@@ -92,83 +96,82 @@ export function GardenScreen({ onBack, onStartCreate, onOpenArtwork, activeTab, 
           {activeTab === 'emotion' ? <View style={styles.gardenTabIndicator} /> : null}
         </TouchableOpacity>
         <TouchableOpacity style={styles.gardenTabItem} activeOpacity={0.8} onPress={() => onChangeTab('color')}>
-          <Ionicons name="color-palette-outline" size={28} color={activeTab === 'color' ? '#18B7AA' : '#6F7B82'} />
+          <Ionicons name="color-palette-outline" size={s(22)} color={activeTab === 'color' ? '#18B7AA' : '#6F7B82'} />
           <Text style={activeTab === 'color' ? [styles.gardenTabText, styles.gardenTabTextActive] : styles.gardenTabText}>
             色彩
           </Text>
           {activeTab === 'color' ? <View style={styles.gardenTabIndicator} /> : null}
         </TouchableOpacity>
       </View>
-    </View>
+    </ScreenContainer>
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#FAFBFB' },
-  loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  loadingText: { marginTop: 14, color: '#607D8B', fontSize: 15 },
-  container: {
-    flex: 1,
-    backgroundColor: '#FAFBFB',
-    paddingHorizontal: 28,
-    paddingTop: 20,
-  },
-  topBar: {
-    height: 68,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  iconBtn: {
-    width: 54,
-    height: 54,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  titleWrap: {
-    alignItems: 'center',
-  },
-  title: {
-    fontSize: 30,
-    fontWeight: '700',
-    color: '#263238',
-  },
-  gardenTabBar: {
-    height: 88,
-    marginHorizontal: 0,
-    marginBottom: 0,
-    borderRadius: 0,
-    backgroundColor: '#FFFFFF',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-    shadowColor: '#78909C',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.12,
-    shadowRadius: 20,
-    elevation: 5,
-  },
-  gardenTabItem: {
-    width: 108,
-    height: 70,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  gardenTabText: {
-    marginTop: 2,
-    fontSize: 16,
-    fontWeight: '500',
-    color: '#6F7B82',
-  },
-  gardenTabTextActive: {
-    color: '#18B7AA',
-    fontWeight: '700',
-  },
-  gardenTabIndicator: {
-    width: 18,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: '#BDEBE7',
-    marginTop: 4,
-  },
-});
+function createStyles(layout: ReturnType<typeof useResponsiveLayout>) {
+  return StyleSheet.create({
+    loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+    loadingText: { marginTop: ms(12), color: '#607D8B', fontSize: fs(14) },
+    container: {
+      flex: 1,
+      backgroundColor: '#FAFBFB',
+      paddingHorizontal: layout.contentPadding,
+      paddingTop: layout.isTablet ? vs(12) : ms(10),
+    },
+    topBar: {
+      minHeight: layout.topBarHeight,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    iconBtn: {
+      width: s(44),
+      height: s(44),
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    titleWrap: {
+      alignItems: 'center',
+    },
+    title: {
+      fontSize: fs(24),
+      fontWeight: '700',
+      color: '#263238',
+    },
+    gardenTabBar: {
+      minHeight: vs(68),
+      backgroundColor: '#FFFFFF',
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-around',
+      shadowColor: '#78909C',
+      shadowOffset: { width: 0, height: 6 },
+      shadowOpacity: 0.12,
+      shadowRadius: 16,
+      elevation: 4,
+    },
+    gardenTabItem: {
+      flex: 1,
+      maxWidth: s(160),
+      minHeight: vs(58),
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    gardenTabText: {
+      marginTop: ms(2),
+      fontSize: fs(13),
+      fontWeight: '500',
+      color: '#6F7B82',
+    },
+    gardenTabTextActive: {
+      color: '#18B7AA',
+      fontWeight: '700',
+    },
+    gardenTabIndicator: {
+      width: s(18),
+      height: s(4),
+      borderRadius: ms(2),
+      backgroundColor: '#BDEBE7',
+      marginTop: ms(4),
+    },
+  });
+}

@@ -17,6 +17,8 @@ import {
 } from 'react-native';
 
 import { BottomTabBar } from '../components/home/BottomTabBar';
+import { ScreenContainer } from '../components/layout/ScreenContainer';
+import { useResponsiveLayout } from '../styles/responsive';
 
 
 type DeviceScreenProps = {
@@ -33,6 +35,8 @@ export function DeviceScreen({
   onCreate,
   onProfile,
 }: DeviceScreenProps) {
+  const layout = useResponsiveLayout();
+
   const [
     notice,
     setNotice,
@@ -51,14 +55,18 @@ export function DeviceScreen({
 
 
   return (
-    <View style={styles.safe}>
+    <ScreenContainer horizontalPadding={false} backgroundColor="#FAFBFB">
       <StatusBar style="dark" />
 
       <ScrollView
         style={styles.scroll}
-        contentContainerStyle={
-          styles.content
-        }
+        contentContainerStyle={[
+          styles.content,
+          {
+            paddingHorizontal: layout.contentPadding,
+            paddingTop: layout.isTablet ? 16 : 18,
+          },
+        ]}
         showsVerticalScrollIndicator={
           false
         }
@@ -599,7 +607,7 @@ export function DeviceScreen({
         onDevice={() => undefined}
         onProfile={onProfile}
       />
-    </View>
+    </ScreenContainer>
   );
 }
 
@@ -639,7 +647,7 @@ const styles =
 
     title: {
       color: '#263238',
-      fontSize: 28,
+      fontSize: 24,
       fontWeight: '800',
     },
 

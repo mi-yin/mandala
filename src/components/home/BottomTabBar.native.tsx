@@ -14,11 +14,11 @@ import {
 
 import {
   mobileColors,
-  mobileLayout,
 } from '../../styles/mobileTokens';
 import {
   fs,
   s,
+  useResponsiveLayout,
 } from '../../styles/responsive';
 
 type BottomTabBarProps = {
@@ -45,6 +45,9 @@ export function BottomTabBar({
 }: BottomTabBarProps) {
   const insets =
     useSafeAreaInsets();
+
+  const layout =
+    useResponsiveLayout();
 
   const tabs = [
     {
@@ -87,7 +90,9 @@ export function BottomTabBar({
       label: '创作',
       key: 'create',
       onPress: onCreate,
-      icon: () => (
+      icon: (
+        _active: boolean,
+      ) => (
         <Ionicons
           name="add"
           size={s(30)}
@@ -139,9 +144,10 @@ export function BottomTabBar({
         styles.tabbar,
         {
           minHeight:
-            mobileLayout
-              .tabBarHeight +
+            layout.tabBarHeight +
             insets.bottom,
+          maxWidth:
+            layout.contentMaxWidth,
           paddingBottom:
             Math.max(
               insets.bottom,
@@ -226,6 +232,7 @@ const styles =
   StyleSheet.create({
     tabbar: {
       width: '100%',
+      alignSelf: 'center',
       flexDirection: 'row',
       alignItems:
         'flex-start',

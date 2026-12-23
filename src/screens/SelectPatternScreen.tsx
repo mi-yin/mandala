@@ -1,9 +1,8 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import {
   Image,
-  SafeAreaView,
   ScrollView,
   Text,
   TouchableOpacity,
@@ -11,8 +10,10 @@ import {
 } from 'react-native';
 
 import { PatternDraftColorPicker } from '../components/PatternDraftColorPicker';
+import { ScreenContainer } from '../components/layout/ScreenContainer';
 import { allPatterns } from '../data/patternCatalog';
-import { selectPatternStyles as styles } from '../styles/SelectPatternStyles';
+import { createSelectPatternStyles } from '../styles/SelectPatternStyles';
+import { useResponsiveLayout } from '../styles/responsive';
 import type { CreationSelectedPattern } from '../types/creationSession';
 import type { DefaultPatternDifficulty } from '../types/userProfile';
 
@@ -80,6 +81,21 @@ export function SelectPatternScreen({
   initialDifficulty = 'all',
   initialDraftColor = '#263238',
 }: SelectPatternScreenProps) {
+  const layout = useResponsiveLayout();
+  const styles = useMemo(
+    () => createSelectPatternStyles(layout),
+    [layout],
+  );
+
+  const contentWidth =
+    Math.min(layout.width, layout.contentMaxWidth) -
+    layout.contentPadding * 2;
+
+  const cardWidth =
+    (contentWidth -
+      layout.gridGap * (layout.gridColumns - 1)) /
+    layout.gridColumns;
+
   const [selectedId, setSelectedId] =
     useState(
       allPatterns[0]?.id ?? ''
@@ -167,7 +183,10 @@ export function SelectPatternScreen({
   };
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <ScreenContainer
+      horizontalPadding={false}
+      backgroundColor="#FAFBFB"
+    >
       <StatusBar style="dark" />
 
       <View style={styles.container}>
@@ -241,7 +260,15 @@ export function SelectPatternScreen({
             }
           />
 
-          <View style={styles.grid}>
+          <View
+            style={[
+              styles.grid,
+              {
+                columnGap: layout.gridGap,
+                rowGap: layout.gridGap,
+              },
+            ]}
+          >
             {filteredCards.map(
               (item) => {
                 const isSelected =
@@ -253,6 +280,7 @@ export function SelectPatternScreen({
                     key={item.id}
                     style={[
                       styles.card,
+                      { width: cardWidth },
                       isSelected
                         ? styles.cardSelected
                         : null,
@@ -396,6 +424,6 @@ export function SelectPatternScreen({
           </TouchableOpacity>
         </View>
       </View>
-    </SafeAreaView>
+    </ScreenContainer>
   );
 }

@@ -216,7 +216,16 @@ export function MandalaBloom3D({
   return (
     <SceneBoundary fallback={fallback}>
       <View style={[styles.stage, { width: size, height: size }]}>
-        <Canvas camera={{ position: [0, -0.05, 11.8], fov: 35 }} style={StyleSheet.absoluteFill}>
+        <Canvas
+          camera={{ position: [0, -0.05, 11.8], fov: 35 }}
+          style={{
+            position: 'absolute',
+            left: 0,
+            top: 0,
+            right: 0,
+            bottom: 0,
+          }}
+        >
           <Suspense fallback={null}>
             <ArtworkFlower imageUri={imageUri} tintColor={artworkTintColor} autoPlay={autoPlay} />
           </Suspense>

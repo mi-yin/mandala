@@ -1,4 +1,5 @@
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { s } from '../styles/responsive';
 
 export const patternDraftColors = [
   '#18B7AA',
@@ -49,12 +50,13 @@ const styles = StyleSheet.create({
   swatchRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 12,
+    columnGap: s(10),
+    rowGap: s(10),
   },
   swatchButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: s(44),
+    height: s(44),
+    borderRadius: s(22),
     borderWidth: 2,
     borderColor: 'transparent',
     alignItems: 'center',
@@ -64,9 +66,9 @@ const styles = StyleSheet.create({
     borderColor: '#18B7AA',
   },
   swatch: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: s(32),
+    height: s(32),
+    borderRadius: s(16),
     borderWidth: 1,
     borderColor: 'rgba(38,50,56,0.08)',
   },

@@ -8,7 +8,6 @@ import {
 
 import {
   ActivityIndicator,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
@@ -16,6 +15,9 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+
+import { ScreenContainer } from '../components/layout/ScreenContainer';
+import { useResponsiveLayout } from '../styles/responsive';
 
 import {
   clearAllDrawingDrafts,
@@ -36,6 +38,8 @@ type DataManagementScreenProps = {
 export function DataManagementScreen({
   onBack,
 }: DataManagementScreenProps) {
+  const layout = useResponsiveLayout();
+
   const [
     artworkCount,
     setArtworkCount,
@@ -287,15 +291,20 @@ export function DataManagementScreen({
 
 
   return (
-    <SafeAreaView
-      style={styles.safe}
+    <ScreenContainer
+      horizontalPadding={false}
+      backgroundColor="#FAFBFB"
     >
       <StatusBar style="dark" />
 
       <ScrollView
-        contentContainerStyle={
-          styles.content
-        }
+        contentContainerStyle={[
+          styles.content,
+          {
+            maxWidth: undefined,
+            paddingHorizontal: layout.contentPadding,
+          },
+        ]}
         showsVerticalScrollIndicator={
           false
         }
@@ -959,7 +968,7 @@ export function DataManagementScreen({
           </Text>
         </View>
       </ScrollView>
-    </SafeAreaView>
+    </ScreenContainer>
   );
 }
 
@@ -1004,7 +1013,7 @@ const styles =
 
     title: {
       color: '#263238',
-      fontSize: 27,
+      fontSize: 24,
       fontWeight: '800',
     },
 

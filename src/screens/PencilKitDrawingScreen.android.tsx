@@ -28,7 +28,7 @@ import {
   mobileSpacing,
   mobileTypography,
 } from '../styles/mobileTokens';
-import { fs, s, vs } from '../styles/responsive';
+import { fs, s, vs, useResponsiveLayout } from '../styles/responsive';
 import type {
   CreationSelectedPattern,
   CreationSession,
@@ -102,10 +102,18 @@ export function PencilKitDrawingScreen({
   );
   const [brushWidth, setBrushWidth] = useState(6);
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
-  const canvasSize = Math.min(
-    screenWidth - s(16),
-    Math.max(220, screenHeight - vs(450)),
-  );
+  const layout = useResponsiveLayout();
+  const isWideLayout = layout.isTablet && layout.isLandscape;
+  const contentWidth = Math.min(screenWidth, layout.contentMaxWidth);
+  const canvasSize = isWideLayout
+    ? Math.min(
+        Math.max(260, screenHeight - vs(150)),
+        Math.max(220, contentWidth - s(360)),
+      )
+    : Math.min(
+        contentWidth - layout.contentPadding * 2,
+        Math.max(220, screenHeight - vs(450)),
+      );
 
   const activeStrokeRef = useRef<Stroke | null>(null);
   const canvasOriginRef = useRef<{ x: number; y: number } | null>(null);
@@ -306,13 +314,17 @@ export function PencilKitDrawingScreen({
 
   return (
     <ScreenContainer
-      edges={['top', 'bottom']}
       horizontalPadding={false}
       backgroundColor="#F7FAFA"
     >
       <StatusBar style="dark" />
 
-      <View style={styles.container}>
+      <View
+        style={[
+          styles.container,
+          { paddingHorizontal: layout.contentPadding },
+        ]}
+      >
         <View style={styles.topBar}>
           <TouchableOpacity
             style={styles.iconButton}
@@ -353,7 +365,15 @@ export function PencilKitDrawingScreen({
           </TouchableOpacity>
         </View>
 
-        <View style={styles.workspace}>
+        <View
+          style={[
+            styles.workspace,
+            {
+              flexDirection: isWideLayout ? 'row' : 'column',
+              gap: isWideLayout ? s(18) : 0,
+            },
+          ]}
+        >
         <View
           ref={captureTargetRef}
           collapsable={false}
@@ -371,7 +391,6 @@ export function PencilKitDrawingScreen({
                   : null,
               ]}
               resizeMode="contain"
-              pointerEvents="none"
             />
           ) : (
             <View style={styles.patternFallback}>
@@ -411,6 +430,12 @@ export function PencilKitDrawingScreen({
         </View>
 
 
+        <View
+          style={[
+            styles.sidePanel,
+            isWideLayout && { width: s(290) },
+          ]}
+        >
         <View style={styles.studioPanel}>
           <Text style={styles.sectionLabel}>颜色</Text>
           <View style={styles.swatchRow}>
@@ -463,6 +488,7 @@ export function PencilKitDrawingScreen({
             disabled={!strokes.length}
             onPress={handleClear}
           />
+        </View>
         </View>
         </View>
       </View>
@@ -544,7 +570,18 @@ const styles = StyleSheet.create({
     paddingBottom: mobileSpacing.xs,
     backgroundColor: '#F7FAFA',
   },
-  workspace: { flex: 1, justifyContent: 'space-evenly' },
+
+  workspace: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'space-evenly',
+  },
+
+  sidePanel: {
+    width: '100%',
+    justifyContent: 'center',
+    gap: vs(12),
+  },
 
   topBar: {
     minHeight: mobileLayout.topBarHeight,

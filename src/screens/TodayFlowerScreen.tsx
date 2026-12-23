@@ -12,6 +12,8 @@ import {
 } from 'react-native';
 
 import { MandalaBloom3D } from '../components/MandalaBloom3D/MandalaBloom3D';
+import { ScreenContainer } from '../components/layout/ScreenContainer';
+import { useResponsiveLayout } from '../styles/responsive';
 import { getPatternById, patternCatalog } from '../data/patternCatalog';
 import type { SavedArtwork } from '../storage/savedArtworkStore';
 import { buildTodayFlower } from '../utils/todayFlower';
@@ -221,21 +223,32 @@ export function TodayFlowerScreen({
     );
 
 
+  const layout = useResponsiveLayout();
+
+  const contentWidth =
+    Math.min(layout.width, layout.contentMaxWidth) -
+    layout.contentPadding * 2;
+
+  const bloomSize = Math.min(
+    layout.isTablet ? 420 : 350,
+    contentWidth,
+  );
+
   return (
-    <View
-      style={
-        styles.safe
-      }
-    >
+    <ScreenContainer horizontalPadding={false} backgroundColor="#FAFBFB">
       <StatusBar
         style="dark"
       />
 
 
       <ScrollView
-        contentContainerStyle={
-          styles.content
-        }
+        contentContainerStyle={[
+          styles.content,
+          {
+            maxWidth: undefined,
+            paddingHorizontal: layout.contentPadding,
+          },
+        ]}
         showsVerticalScrollIndicator={
           false
         }
@@ -363,7 +376,7 @@ export function TodayFlowerScreen({
                 .map((item) => item.color)
             }
 
-            size={350}
+            size={bloomSize}
 
             autoPlay
           />
@@ -618,7 +631,7 @@ export function TodayFlowerScreen({
           </Text>
         </TouchableOpacity>
       </ScrollView>
-    </View>
+    </ScreenContainer>
   );
 }
 
@@ -758,7 +771,7 @@ const styles =
         '#263238',
 
       fontSize:
-        30,
+        26,
 
       fontWeight:
         '800',

@@ -26,6 +26,7 @@ import {
   fs,
   s,
   vs,
+  useResponsiveLayout,
 } from '../styles/responsive';
 
 function getGreetingByHour(
@@ -65,6 +66,8 @@ export function HomeScreen({
   onOpenDevice,
   onOpenProfile,
 }: HomeScreenProps) {
+  const layout = useResponsiveLayout();
+
   const greeting =
     getGreetingByHour(
       new Date().getHours(),
@@ -126,15 +129,16 @@ export function HomeScreen({
         style={styles.background}
       >
         <ScreenContainer
-          edges={['top']}
+          edges={['top', 'left', 'right']}
           horizontalPadding={false}
           backgroundColor="transparent"
         >
           <ScrollView
             style={styles.scroll}
-            contentContainerStyle={
-              styles.content
-            }
+            contentContainerStyle={[
+              styles.content,
+              { paddingHorizontal: layout.contentPadding },
+            ]}
             showsVerticalScrollIndicator={
               false
             }

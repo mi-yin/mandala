@@ -15,6 +15,8 @@ import {
   View,
 } from 'react-native';
 
+import { ScreenContainer } from '../components/layout/ScreenContainer';
+import { useResponsiveLayout } from '../styles/responsive';
 import {
   addSavedArtwork,
   type SavedArtwork,
@@ -403,6 +405,8 @@ export function PaperPhotoCorrectionScreen({
   onBack,
   onSaved,
 }: PaperPhotoCorrectionScreenProps) {
+  const layout = useResponsiveLayout();
+
   const original =
     useMemo<WorkingImage>(
       () => ({
@@ -992,14 +996,18 @@ export function PaperPhotoCorrectionScreen({
 
 
   return (
-    <View style={styles.safe}>
+    <ScreenContainer horizontalPadding={false} backgroundColor="#FAFBFB">
       <StatusBar style="dark" />
 
 
       <ScrollView
-        contentContainerStyle={
-          styles.content
-        }
+        contentContainerStyle={[
+          styles.content,
+          {
+            maxWidth: undefined,
+            paddingHorizontal: layout.contentPadding,
+          },
+        ]}
         showsVerticalScrollIndicator={
           false
         }
@@ -1014,7 +1022,7 @@ export function PaperPhotoCorrectionScreen({
           >
             <Ionicons
               name="chevron-back"
-              size={30}
+              size={24}
               color="#263238"
             />
           </TouchableOpacity>
@@ -1636,7 +1644,7 @@ export function PaperPhotoCorrectionScreen({
           )}
         </TouchableOpacity>
       </ScrollView>
-    </View>
+    </ScreenContainer>
   );
 }
 
@@ -1676,7 +1684,7 @@ const styles =
 
     pageTitle: {
       color: '#263238',
-      fontSize: 27,
+      fontSize: 24,
       fontWeight: '800',
     },
 

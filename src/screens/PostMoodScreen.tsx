@@ -12,6 +12,8 @@ import {
   View,
 } from 'react-native';
 
+import { ScreenContainer } from '../components/layout/ScreenContainer';
+import { useResponsiveLayout } from '../styles/responsive';
 import type {
   PostMoodEntryValue,
   PostMoodIntensity,
@@ -41,6 +43,17 @@ const moodOptions: MoodOption[] = [
 const intensityOptions: PostMoodIntensity[] = [1, 2, 3, 4, 5];
 
 export function PostMoodScreen({ beforeMoodText = '', creationMode = 'digital', onComplete }: PostMoodScreenProps) {
+  const layout = useResponsiveLayout();
+
+  const contentWidth =
+    Math.min(layout.width, layout.contentMaxWidth) -
+    layout.contentPadding * 2;
+
+  const moodColumns = layout.isTablet ? 3 : 2;
+
+  const moodCardWidth =
+    (contentWidth - 12 * (moodColumns - 1)) / moodColumns;
+
   const [selectedMood, setSelectedMood] = useState<PostMoodLabel | null>(null);
   const [intensity, setIntensity] = useState<PostMoodIntensity | null>(null);
   const [note, setNote] = useState('');
@@ -75,10 +88,16 @@ export function PostMoodScreen({ beforeMoodText = '', creationMode = 'digital', 
   };
 
   return (
-    <View style={styles.safe}>
+    <ScreenContainer horizontalPadding={false} backgroundColor="#FAFBFB">
       <StatusBar style="dark" />
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          {
+            maxWidth: undefined,
+            paddingHorizontal: layout.contentPadding,
+          },
+        ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
@@ -117,7 +136,11 @@ export function PostMoodScreen({ beforeMoodText = '', creationMode = 'digital', 
               return (
                 <TouchableOpacity
                   key={option.label}
-                  style={[styles.moodCard, active && styles.moodCardActive]}
+                  style={[
+                    styles.moodCard,
+                    { width: moodCardWidth },
+                    active && styles.moodCardActive,
+                  ]}
                   onPress={() => setSelectedMood(option.label)}
                   activeOpacity={0.78}
                 >
@@ -201,7 +224,7 @@ export function PostMoodScreen({ beforeMoodText = '', creationMode = 'digital', 
 
         <Text style={styles.privacyHint}>这条记录只用于你的个人创作回顾。</Text>
       </ScrollView>
-    </View>
+    </ScreenContainer>
   );
 }
 
@@ -253,15 +276,15 @@ const styles = StyleSheet.create({
   title: {
     marginTop: 8,
     color: '#263238',
-    fontSize: 34,
-    lineHeight: 42,
+    fontSize: 26,
+    lineHeight: 34,
     fontWeight: '800',
   },
   subtitle: {
     marginTop: 8,
     color: '#607D8B',
-    fontSize: 19,
-    lineHeight: 28,
+    fontSize: 16,
+    lineHeight: 24,
   },
   beforeCard: {
     marginTop: 24,
@@ -307,10 +330,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   moodCard: {
-    width: '31%',
-    minWidth: 145,
-    flexGrow: 1,
-    minHeight: 92,
+    minHeight: 80,
     borderRadius: 18,
     borderWidth: 1,
     borderColor: '#E3E8EA',

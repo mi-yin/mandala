@@ -10,6 +10,8 @@ import {
   View,
 } from 'react-native';
 
+import { ScreenContainer } from '../components/layout/ScreenContainer';
+import { useResponsiveLayout } from '../styles/responsive';
 import {
   getArtworkDateLabel,
   readSavedArtworks,
@@ -51,8 +53,11 @@ function getArtworkTitle(
 function FavoriteArtworkCard({
   artwork,
   onOpenArtwork,
+  cardWidth,
 }: {
   artwork: SavedArtwork;
+
+  cardWidth: number;
 
   onOpenArtwork: (
     artwork: SavedArtwork
@@ -63,7 +68,7 @@ function FavoriteArtworkCard({
 
   return (
     <TouchableOpacity
-      style={styles.artworkCard}
+      style={[styles.artworkCard, { width: cardWidth }]}
       activeOpacity={0.82}
       onPress={() =>
         onOpenArtwork(artwork)
@@ -149,6 +154,17 @@ export function FavoriteArtworksScreen({
   onBack,
   onOpenArtwork,
 }: FavoriteArtworksScreenProps) {
+  const layout = useResponsiveLayout();
+
+  const contentWidth =
+    Math.min(layout.width, layout.contentMaxWidth) -
+    layout.contentPadding * 2;
+
+  const cardWidth =
+    (contentWidth -
+      layout.gridGap * (layout.gridColumns - 1)) /
+    layout.gridColumns;
+
   const [
     favoriteArtworks,
     setFavoriteArtworks,
@@ -189,13 +205,17 @@ export function FavoriteArtworksScreen({
 
 
   return (
-    <View style={styles.safe}>
+    <ScreenContainer horizontalPadding={false} backgroundColor="#FAFBFB">
       <StatusBar style="dark" />
 
       <ScrollView
-        contentContainerStyle={
-          styles.content
-        }
+        contentContainerStyle={[
+          styles.content,
+          {
+            maxWidth: undefined,
+            paddingHorizontal: layout.contentPadding,
+          },
+        ]}
         showsVerticalScrollIndicator={
           false
         }
@@ -275,15 +295,17 @@ export function FavoriteArtworksScreen({
 
 
             <View
-              style={
-                styles.artworkGrid
-              }
+              style={[
+                styles.artworkGrid,
+                { columnGap: layout.gridGap, rowGap: layout.gridGap },
+              ]}
             >
               {favoriteArtworks.map(
                 (artwork) => (
                   <FavoriteArtworkCard
                     key={artwork.id}
                     artwork={artwork}
+                    cardWidth={cardWidth}
                     onOpenArtwork={
                       onOpenArtwork
                     }
@@ -346,7 +368,7 @@ export function FavoriteArtworksScreen({
           </View>
         ) : null}
       </ScrollView>
-    </View>
+    </ScreenContainer>
   );
 }
 
@@ -400,7 +422,7 @@ const styles = StyleSheet.create({
   },
 
   title: {
-    fontSize: 28,
+    fontSize: 24,
 
     fontWeight: '800',
 
@@ -482,9 +504,7 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
 
     justifyContent:
-      'space-between',
-
-    rowGap: 18,
+      'flex-start',
   },
 
   artworkCard: {
@@ -609,7 +629,7 @@ const styles = StyleSheet.create({
 
     color: '#263238',
 
-    fontSize: 24,
+    fontSize: 20,
 
     fontWeight: '800',
   },

@@ -1,7 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
-import { Alert, Image, SafeAreaView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { Alert, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ScreenContainer } from '../components/layout/ScreenContainer';
+import { fs, ms, s, useResponsiveLayout, vs } from '../styles/responsive';
 import {
   deleteDrawingDraft,
   getDraftUpdatedAtLabel,
@@ -85,6 +87,18 @@ function formatDraftDuration(
 }
 
 export function HistoryScreen({ onBack, onMood, onPickPattern, onRestoreDraft }: HistoryScreenProps) {
+  const layout = useResponsiveLayout();
+  const styles = useMemo(() => createStyles(layout), [layout]);
+
+  const contentWidth =
+    Math.min(layout.width, layout.contentMaxWidth) -
+    layout.contentPadding * 2;
+
+  const cardWidth =
+    (contentWidth -
+      layout.gridGap * (layout.gridColumns - 1)) /
+    layout.gridColumns;
+
   const [drafts, setDrafts] = useState<DrawingDraftPayload[]>([]);
 
   useEffect(() => {
@@ -129,12 +143,12 @@ export function HistoryScreen({ onBack, onMood, onPickPattern, onRestoreDraft }:
   };
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <ScreenContainer horizontalPadding={false} backgroundColor="#F4F7F8">
       <StatusBar style="dark" />
       <View style={styles.container}>
         <View style={styles.topBar}>
           <TouchableOpacity style={styles.iconBtn} onPress={onBack} activeOpacity={0.75}>
-            <Ionicons name="arrow-back" size={34} color="#263238" />
+            <Ionicons name="arrow-back" size={s(24)} color="#263238" />
           </TouchableOpacity>
           <Text style={styles.title}>历史</Text>
           <View style={styles.iconBtn} />
@@ -142,9 +156,14 @@ export function HistoryScreen({ onBack, onMood, onPickPattern, onRestoreDraft }:
 
         <View style={styles.content}>
           {drafts.length > 0 ? (
-            <View style={styles.draftGrid}>
+            <View
+              style={[
+                styles.draftGrid,
+                { columnGap: layout.gridGap, rowGap: layout.gridGap },
+              ]}
+            >
               {drafts.map((draft) => (
-                <View key={draft.id} style={styles.draftCard}>
+                <View key={draft.id} style={[styles.draftCard, { width: cardWidth }]}>
                   <View style={styles.previewBox}>
                     <Image
                       source={getDraftPatternAsset(draft)}
@@ -199,193 +218,199 @@ export function HistoryScreen({ onBack, onMood, onPickPattern, onRestoreDraft }:
 
       <View style={styles.bottomNav}>
         <TouchableOpacity style={styles.navItem} activeOpacity={0.8} onPress={onMood}>
-          <Ionicons name="pulse-outline" size={32} color="#78909C" />
+          <Ionicons name="pulse-outline" size={s(24)} color="#78909C" />
           <Text style={styles.navText}>心情</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.navItem} activeOpacity={0.8} onPress={onPickPattern}>
-          <Ionicons name="color-palette-outline" size={32} color="#78909C" />
+          <Ionicons name="color-palette-outline" size={s(24)} color="#78909C" />
           <Text style={styles.navText}>选择图案</Text>
         </TouchableOpacity>
         <View style={styles.navItem}>
-          <Ionicons name="time-outline" size={32} color="#18B7AA" />
+          <Ionicons name="time-outline" size={s(24)} color="#18B7AA" />
           <Text style={styles.navActiveText}>历史</Text>
           <View style={styles.navIndicator} />
         </View>
       </View>
-    </SafeAreaView>
+    </ScreenContainer>
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#F4F7F8' },
-  container: {
-    flex: 1,
-    backgroundColor: '#F4F7F8',
-    paddingHorizontal: 24,
-    paddingTop: 18,
-  },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    minHeight: 48,
-    marginBottom: 26,
-  },
-  iconBtn: {
-    width: 42,
-    height: 42,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  title: {
-    fontSize: 32,
-    fontWeight: '700',
-    color: '#263238',
-  },
-  content: {
-    flex: 1,
-  },
-  draftGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 20,
-  },
-  draftCard: {
-    width: '48%',
-    borderRadius: 18,
-    backgroundColor: '#FFFFFF',
-    padding: 18,
-    shadowColor: '#78909C',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.12,
-    shadowRadius: 18,
-    elevation: 4,
-  },
-  previewBox: {
-    height: 270,
-    borderRadius: 16,
-    backgroundColor: '#F8FAFA',
-    overflow: 'hidden',
-    position: 'relative',
-  },
-  previewPattern: {
-    ...StyleSheet.absoluteFillObject,
-    width: '100%',
-    height: '100%',
-    opacity: 0.18,
-  },
-  previewDrawing: {
-    ...StyleSheet.absoluteFillObject,
-    width: '100%',
-    height: '100%',
-  },
-  cardFooter: {
-    marginTop: 16,
-    minHeight: 62,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  draftInfo: {
-    flex: 1,
-    minWidth: 0,
-  },
-  draftTitle: {
-    fontSize: 23,
-    fontWeight: '700',
-    color: '#263238',
-  },
-  draftMeta: {
-    marginTop: 7,
-    fontSize: 15,
-    color: '#78909C',
-  },
-  actionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    gap: 10,
-  },
-  restoreBtn: {
-    height: 40,
-    minWidth: 82,
-    paddingHorizontal: 14,
-    borderRadius: 20,
-    backgroundColor: '#18B7AA',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  restoreText: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#FFFFFF',
-  },
-  deleteBtn: {
-    height: 40,
-    minWidth: 78,
-    paddingHorizontal: 13,
-    borderRadius: 20,
-    backgroundColor: '#FFF3F3',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
-  deleteText: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#D94A4A',
-  },
-  empty: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingBottom: 80,
-  },
-  emptyTitle: {
-    marginTop: 16,
-    fontSize: 26,
-    fontWeight: '700',
-    color: '#263238',
-  },
-  emptyDesc: {
-    marginTop: 8,
-    fontSize: 18,
-    color: '#78909C',
-  },
-  bottomNav: {
-    height: 96,
-    borderTopWidth: 1,
-    borderTopColor: '#E3E8EA',
-    backgroundColor: '#FAFBFB',
-    flexDirection: 'row',
-    justifyContent: 'space-evenly',
-    alignItems: 'center',
-  },
-  navItem: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    minWidth: 120,
-  },
-  navText: {
-    marginTop: 4,
-    fontSize: 16,
-    color: '#78909C',
-  },
-  navActiveText: {
-    marginTop: 4,
-    fontSize: 16,
-    color: '#18B7AA',
-    fontWeight: '600',
-  },
-  navIndicator: {
-    marginTop: 6,
-    width: 34,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#18B7AA',
-  },
-});
+function createStyles(layout: ReturnType<typeof useResponsiveLayout>) {
+  const cardWidth =
+    (Math.min(layout.width, layout.contentMaxWidth) -
+      layout.contentPadding * 2 -
+      layout.gridGap * (layout.gridColumns - 1)) /
+    layout.gridColumns;
+
+  return StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: '#F4F7F8',
+      paddingHorizontal: layout.contentPadding,
+      paddingTop: layout.isTablet ? vs(12) : ms(10),
+    },
+    topBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      minHeight: layout.topBarHeight,
+      marginBottom: ms(16),
+    },
+    iconBtn: {
+      width: s(44),
+      height: s(44),
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    title: {
+      fontSize: fs(26),
+      fontWeight: '700',
+      color: '#263238',
+    },
+    content: {
+      flex: 1,
+    },
+    draftGrid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+    },
+    draftCard: {
+      width: cardWidth,
+      borderRadius: ms(16),
+      backgroundColor: '#FFFFFF',
+      padding: ms(12),
+      shadowColor: '#78909C',
+      shadowOffset: { width: 0, height: 6 },
+      shadowOpacity: 0.1,
+      shadowRadius: 14,
+      elevation: 3,
+    },
+    previewBox: {
+      aspectRatio: 1,
+      borderRadius: ms(12),
+      backgroundColor: '#F8FAFA',
+      overflow: 'hidden',
+      position: 'relative',
+    },
+    previewPattern: {
+      ...StyleSheet.absoluteFillObject,
+      width: '100%',
+      height: '100%',
+      opacity: 0.18,
+    },
+    previewDrawing: {
+      ...StyleSheet.absoluteFillObject,
+      width: '100%',
+      height: '100%',
+    },
+    cardFooter: {
+      marginTop: ms(12),
+      minHeight: vs(54),
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: ms(8),
+    },
+    draftInfo: {
+      flex: 1,
+      minWidth: 0,
+    },
+    draftTitle: {
+      fontSize: fs(16),
+      fontWeight: '700',
+      color: '#263238',
+    },
+    draftMeta: {
+      marginTop: ms(4),
+      fontSize: fs(12),
+      color: '#78909C',
+    },
+    actionRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'flex-end',
+      gap: ms(6),
+    },
+    restoreBtn: {
+      height: vs(36),
+      minWidth: s(62),
+      paddingHorizontal: ms(10),
+      borderRadius: ms(18),
+      backgroundColor: '#18B7AA',
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: ms(4),
+    },
+    restoreText: {
+      fontSize: fs(12),
+      fontWeight: '700',
+      color: '#FFFFFF',
+    },
+    deleteBtn: {
+      height: vs(36),
+      minWidth: s(58),
+      paddingHorizontal: ms(10),
+      borderRadius: ms(18),
+      backgroundColor: '#FFF3F3',
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: ms(4),
+    },
+    deleteText: {
+      fontSize: fs(12),
+      fontWeight: '700',
+      color: '#D94A4A',
+    },
+    empty: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingBottom: vs(60),
+    },
+    emptyTitle: {
+      marginTop: ms(14),
+      fontSize: fs(20),
+      fontWeight: '700',
+      color: '#263238',
+    },
+    emptyDesc: {
+      marginTop: ms(6),
+      fontSize: fs(14),
+      color: '#78909C',
+    },
+    bottomNav: {
+      minHeight: vs(68),
+      borderTopWidth: 1,
+      borderTopColor: '#E3E8EA',
+      backgroundColor: '#FAFBFB',
+      flexDirection: 'row',
+      justifyContent: 'space-evenly',
+      alignItems: 'center',
+    },
+    navItem: {
+      alignItems: 'center',
+      justifyContent: 'center',
+      minWidth: s(84),
+    },
+    navText: {
+      marginTop: ms(3),
+      fontSize: fs(12),
+      color: '#78909C',
+    },
+    navActiveText: {
+      marginTop: ms(3),
+      fontSize: fs(12),
+      color: '#18B7AA',
+      fontWeight: '600',
+    },
+    navIndicator: {
+      marginTop: ms(4),
+      width: s(28),
+      height: s(5),
+      borderRadius: ms(3),
+      backgroundColor: '#18B7AA',
+    },
+  });
+}

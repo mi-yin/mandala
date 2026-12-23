@@ -20,7 +20,7 @@ import {
   mobileSpacing,
   mobileTypography,
 } from '../styles/mobileTokens';
-import { fs, s, vs } from '../styles/responsive';
+import { fs, s, vs, useResponsiveLayout } from '../styles/responsive';
 import type {
   CreationRecommendation,
   CreationSelectedPattern,
@@ -52,6 +52,17 @@ export function PatternRecommendScreen({
     useState(initialDraftColor);
 
   const [rotation, setRotation] = useState(0);
+
+  const layout = useResponsiveLayout();
+
+  const contentWidth =
+    Math.min(layout.width, layout.contentMaxWidth) -
+    layout.contentPadding * 2;
+
+  const cardWidth =
+    (contentWidth -
+      layout.gridGap * (layout.gridColumns - 1)) /
+    layout.gridColumns;
 
   const canContinue = Boolean(selectedPattern);
 
@@ -96,7 +107,7 @@ export function PatternRecommendScreen({
 
   return (
     <ScreenContainer
-      edges={['top', 'bottom']}
+      edges={['top', 'bottom', 'left', 'right']}
       horizontalPadding={false}
       backgroundColor="#F7FAFA"
     >
@@ -104,7 +115,10 @@ export function PatternRecommendScreen({
 
       <ScrollView
         style={styles.scroll}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          { paddingHorizontal: layout.contentPadding },
+        ]}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.topBar}>
@@ -182,7 +196,7 @@ export function PatternRecommendScreen({
           />
         </View>
 
-        <View style={styles.grid}>
+        <View style={[styles.grid, { columnGap: layout.gridGap, rowGap: layout.gridGap }]}>
           {recommendedItems.map((item) => {
             const selected = selectedPattern?.id === item.id;
 
@@ -191,6 +205,7 @@ export function PatternRecommendScreen({
                 key={item.id}
                 style={[
                   styles.card,
+                  { width: cardWidth },
                   selected && styles.cardSelected,
                 ]}
                 activeOpacity={0.88}
@@ -387,8 +402,7 @@ const styles = StyleSheet.create({
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    rowGap: mobileSpacing.sm,
+    justifyContent: 'flex-start',
   },
 
   card: {

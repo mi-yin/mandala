@@ -16,6 +16,8 @@ import {
   View,
 } from 'react-native';
 
+import { ScreenContainer } from '../components/layout/ScreenContainer';
+import { useResponsiveLayout } from '../styles/responsive';
 import type {
   ProfilePreferenceKey,
   UserProfile,
@@ -118,6 +120,8 @@ export function SettingsScreen({
   onSignOut,
   onOpenDataManagement,
 }: SettingsScreenProps) {
+  const layout = useResponsiveLayout();
+
   const [displayName, setDisplayName] =
     useState(profile.displayName);
 
@@ -196,13 +200,18 @@ export function SettingsScreen({
 
 
   return (
-    <View style={styles.safe}>
+    <ScreenContainer horizontalPadding={false} backgroundColor="#FAFBFB">
       <StatusBar style="dark" />
 
       <ScrollView
-        contentContainerStyle={
-          styles.content
-        }
+        contentContainerStyle={[
+          styles.content,
+          {
+            maxWidth: undefined,
+            paddingHorizontal: layout.contentPadding,
+            paddingTop: layout.isTablet ? 16 : 16,
+          },
+        ]}
         showsVerticalScrollIndicator={
           false
         }
@@ -1271,7 +1280,7 @@ export function SettingsScreen({
           </Text>
         </TouchableOpacity>
       </ScrollView>
-    </View>
+    </ScreenContainer>
   );
 }
 
@@ -1319,7 +1328,7 @@ const styles = StyleSheet.create({
   },
 
   title: {
-    fontSize: 27,
+    fontSize: 24,
 
     fontWeight: '800',
 

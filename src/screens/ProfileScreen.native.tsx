@@ -35,6 +35,7 @@ import {
   fs,
   s,
   vs,
+  useResponsiveLayout,
 } from '../styles/responsive';
 import type {
   UserProfile,
@@ -247,6 +248,17 @@ export function ProfileScreen({
   onOpenFavorites,
   onOpenArtwork,
 }: ProfileScreenProps) {
+  const layout = useResponsiveLayout();
+
+  const contentWidth =
+    Math.min(layout.width, layout.contentMaxWidth) -
+    layout.contentPadding * 2;
+
+  const preferenceChipWidth =
+    (contentWidth -
+      layout.gridGap * (layout.gridColumns - 1)) /
+    layout.gridColumns;
+
   const [
     artworks,
     setArtworks,
@@ -318,7 +330,7 @@ export function ProfileScreen({
 
   return (
     <ScreenContainer
-      edges={['top']}
+      edges={['top', 'left', 'right']}
       horizontalPadding={
         false
       }
@@ -330,9 +342,10 @@ export function ProfileScreen({
 
       <ScrollView
         style={styles.scroll}
-        contentContainerStyle={
-          styles.content
-        }
+        contentContainerStyle={[
+          styles.content,
+          { paddingHorizontal: layout.contentPadding },
+        ]}
         showsVerticalScrollIndicator={
           false
         }
@@ -573,6 +586,7 @@ export function ProfileScreen({
                       style={[
                         styles.preferenceChip,
                         {
+                          width: preferenceChipWidth,
                           backgroundColor:
                             chip.bg,
                         },
@@ -970,8 +984,8 @@ const styles =
       flexDirection:
         'row',
       flexWrap: 'wrap',
-      gap:
-        mobileSpacing.sm,
+      columnGap: 12,
+      rowGap: 12,
       marginTop:
         mobileSpacing.md,
     },

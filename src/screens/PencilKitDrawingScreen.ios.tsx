@@ -19,6 +19,9 @@ import {
   type PencilKitViewRef,
 } from 'expo-pencilkit-ui';
 
+import { ScreenContainer } from '../components/layout/ScreenContainer';
+import { useResponsiveLayout } from '../styles/responsive';
+
 import { getPatternById } from '../data/patternCatalog';
 import { saveFinishedArtwork } from '../utils/saveFinishedArtwork';
 
@@ -69,7 +72,18 @@ export function PencilKitDrawingScreen({
   initialDraft,
 }: PencilKitDrawingScreenProps) {
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
-  const canvasSize = Math.min(screenWidth - 16, Math.max(220, screenHeight - 450));
+  const layout = useResponsiveLayout();
+  const isWideLayout = layout.isTablet && layout.isLandscape;
+  const contentWidth = Math.min(screenWidth, layout.contentMaxWidth);
+  const canvasSize = isWideLayout
+    ? Math.min(
+        Math.max(260, screenHeight - 150),
+        Math.max(220, contentWidth - 360),
+      )
+    : Math.min(
+        contentWidth - layout.contentPadding * 2,
+        Math.max(220, screenHeight - 450),
+      );
   const pencilKitRef =
     useRef<PencilKitViewRef>(null);
 
@@ -733,10 +747,19 @@ export function PencilKitDrawingScreen({
       : '';
 
   return (
-    <View style={styles.safe}>
+    <ScreenContainer horizontalPadding={false} backgroundColor="#F7FAFA">
       <StatusBar style="dark" />
 
-      <View style={styles.container}>
+      <View
+        style={[
+          styles.container,
+          {
+            paddingHorizontal: layout.contentPadding,
+            paddingTop: layout.isTablet ? 12 : 14,
+            paddingBottom: layout.isTablet ? 12 : 14,
+          },
+        ]}
+      >
         {/* 顶部 */}
         <View style={styles.topBar}>
           <TouchableOpacity
@@ -808,7 +831,15 @@ export function PencilKitDrawingScreen({
           </TouchableOpacity>
         </View>
 
-        <View style={styles.workspace}>
+        <View
+          style={[
+            styles.workspace,
+            {
+              flexDirection: isWideLayout ? 'row' : 'column',
+              gap: isWideLayout ? 18 : 0,
+            },
+          ]}
+        >
         {/* PencilKit 画布 */}
         <View
           ref={captureTargetRef}
@@ -875,6 +906,12 @@ export function PencilKitDrawingScreen({
           />
         </View>
 
+        <View
+          style={[
+            styles.sidePanel,
+            isWideLayout && { width: 290 },
+          ]}
+        >
         <View style={styles.studioPanel}>
           <Text style={styles.sectionLabel}>绘画工具</Text>
           <View style={styles.toolChoices}>
@@ -918,8 +955,9 @@ export function PencilKitDrawingScreen({
           />
         </View>
         </View>
+        </View>
       </View>
-    </View>
+    </ScreenContainer>
   );
 }
 
@@ -1006,7 +1044,17 @@ const styles = StyleSheet.create({
     paddingTop: 14,
     paddingBottom: 14,
   },
-  workspace: { flex: 1, justifyContent: 'space-evenly' },
+  workspace: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'space-evenly',
+  },
+
+  sidePanel: {
+    width: '100%',
+    justifyContent: 'center',
+    gap: 12,
+  },
 
   topBar: {
     minHeight: 58,

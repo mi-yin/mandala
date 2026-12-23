@@ -1,17 +1,18 @@
 import { Feather, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { NotoSerifSC_700Bold, useFonts } from '@expo-google-fonts/noto-serif-sc';
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ImageBackground,
-  SafeAreaView,
   ScrollView,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
-import { loginStyles as styles } from '../styles/loginStyles';
+import { ScreenContainer } from '../components/layout/ScreenContainer';
+import { createLoginStyles } from '../styles/loginStyles';
+import { useResponsiveLayout } from '../styles/responsive';
 
 
 type LoginScreenProps = {
@@ -28,6 +29,12 @@ type LoginNotice = {
 export function LoginScreen({
   onGuestMode,
 }: LoginScreenProps) {
+  const layout = useResponsiveLayout();
+  const styles = useMemo(
+    () => createLoginStyles(layout),
+    [layout],
+  );
+
   const [fontsLoaded] =
     useFonts({
       NotoSerifSC_700Bold,
@@ -116,8 +123,9 @@ export function LoginScreen({
 
 
   return (
-    <SafeAreaView
-      style={styles.safe}
+    <ScreenContainer
+      horizontalPadding={false}
+      backgroundColor="#F4F7F8"
     >
       <StatusBar
         style="dark"
@@ -174,7 +182,7 @@ export function LoginScreen({
           >
             <Feather
               name="smartphone"
-              size={30}
+              size={22}
               color="#78909C"
             />
 
@@ -207,7 +215,7 @@ export function LoginScreen({
           >
             <Ionicons
               name="lock-closed-outline"
-              size={30}
+              size={22}
               color="#78909C"
             />
 
@@ -518,7 +526,7 @@ export function LoginScreen({
             >
               <Feather
                 name="phone"
-                size={36}
+                size={24}
                 color="#39C27F"
               />
             </TouchableOpacity>
@@ -537,7 +545,7 @@ export function LoginScreen({
             >
               <Ionicons
                 name="logo-apple"
-                size={40}
+                size={26}
                 color="#263238"
               />
             </TouchableOpacity>
@@ -556,7 +564,7 @@ export function LoginScreen({
             >
               <MaterialCommunityIcons
                 name="wechat"
-                size={40}
+                size={26}
                 color="#39C27F"
               />
             </TouchableOpacity>
@@ -584,6 +592,6 @@ export function LoginScreen({
           </Text>
         </ScrollView>
       </ImageBackground>
-    </SafeAreaView>
+    </ScreenContainer>
   );
 }

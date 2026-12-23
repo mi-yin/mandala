@@ -36,6 +36,7 @@ import {
   fs,
   s,
   vs,
+  useResponsiveLayout,
 } from '../styles/responsive';
 import type {
   MoodEntrySource,
@@ -179,6 +180,15 @@ export function MoodEntryScreen({
   initialMoodText = '',
   initialMoodSource = 'skip',
 }: MoodEntryScreenProps) {
+  const layout = useResponsiveLayout();
+
+  const contentWidth =
+    Math.min(layout.width, layout.contentMaxWidth) -
+    layout.contentPadding * 2;
+
+  const promptChipWidth =
+    (contentWidth - layout.gridGap * 2) / 3;
+
   const [
     isRecognizing,
     setIsRecognizing,
@@ -464,6 +474,8 @@ export function MoodEntryScreen({
       edges={[
         'top',
         'bottom',
+        'left',
+        'right',
       ]}
       horizontalPadding={
         false
@@ -477,9 +489,10 @@ export function MoodEntryScreen({
       >
         <ScrollView
           style={styles.scroll}
-          contentContainerStyle={
-            styles.content
-          }
+          contentContainerStyle={[
+            styles.content,
+            { paddingHorizontal: layout.contentPadding },
+          ]}
           showsVerticalScrollIndicator={
             false
           }
@@ -765,9 +778,10 @@ export function MoodEntryScreen({
                 (item) => (
                   <TouchableOpacity
                     key={item}
-                    style={
-                      styles.promptChip
-                    }
+                    style={[
+                      styles.promptChip,
+                      { width: promptChipWidth },
+                    ]}
                     activeOpacity={
                       0.85
                     }
@@ -1149,6 +1163,8 @@ const styles =
 
     promptChip: {
       minWidth: '30%',
+      justifyContent:
+        'center',
       paddingHorizontal:
         mobileSpacing.sm,
       paddingVertical:
