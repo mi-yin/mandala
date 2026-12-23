@@ -1,0 +1,55 @@
+{
+  "expo": {
+    "name": "mandala",
+    "slug": "mandala",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSSpeechRecognitionUsageDescription": "允许$(PRODUCT_NAME)使用语音识别将语音转成文字。",
+        "NSMicrophoneUsageDescription": "允许$(PRODUCT_NAME)使用麦克风用于语音输入。"
+      },
+      "bundleIdentifier": "com.anonymous.mandala"
+    },
+    "plugins": [
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "允许$(PRODUCT_NAME)使用麦克风用于语音输入。",
+          "speechRecognitionPermission": "允许$(PRODUCT_NAME)使用语音识别将语音转成文字。"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "允许$(PRODUCT_NAME)访问相册，以导入纸质曼陀罗作品。",
+          "cameraPermission": "允许$(PRODUCT_NAME)使用相机，以拍摄纸质曼陀罗作品。",
+          "microphonePermission": false
+        }
+      ],
+      "expo-asset"
+    ],
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "permissions": [],
+      "package": "com.anonymous.mandala"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "bc588402-248c-4e6d-b502-2f8e513de766"
+      }
+    }
+  }
+}
