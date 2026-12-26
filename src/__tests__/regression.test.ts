@@ -30,6 +30,47 @@ import {
   TABLET_MIN_SHORT_SIDE,
   getResponsiveLayout,
 } from '../styles/responsive';
+import {
+  SECRET_GARDEN_DEFAULT_TAB,
+  SECRET_GARDEN_FOCUS_DURATION_MS,
+  SECRET_GARDEN_FOCUS_LIFT,
+  SECRET_GARDEN_FOCUS_SCALE,
+  SECRET_GARDEN_PAGE_ORDER,
+  buildSecretGardenPlan,
+  findFlowerAtContentPoint,
+  getContentPointFromFinger,
+  getGardenPageIndex,
+  getInitialScrollOffset,
+  shouldStartVerticalDrag,
+} from '../screens/Garden/secretGardenModel';
+import {
+  buildSecretGardenFlowerMeta,
+  formatSecretGardenDate,
+  getRelativeLuminance,
+  getSecretGardenNote,
+  getSecretGardenPalette,
+  getSecretGardenTitle,
+  lighten,
+  mixHex,
+  normalizeHexColor,
+} from '../screens/Garden/secretGardenPresentation';
+import {
+  buildBedBackdropArt,
+  buildBedFrontFoliageArt,
+  buildGardenStemArt,
+  buildPetalArt,
+  getGardenPathCenterX,
+} from '../screens/Garden/secretGardenArt';
+import {
+  createCreationSession,
+  type CreationSession,
+} from '../types/creationSession';
+import type { GardenTab } from '../screens/Garden/gardenUtils';
+import type {
+  SavedArtwork,
+  SavedArtworkAnalysis,
+  SavedArtworkColorAnalysis,
+} from '../storage/savedArtworkStore';
 
 const projectRoot = path.resolve(__dirname, '../..');
 
@@ -1022,6 +1063,810 @@ describe('平板适配与压感模块配置回归', () => {
       ],
     ).toBe(
       'file:./modules/expo-stylus-input',
+    );
+  });
+});
+
+function createEmptyArtworkAnalysis(): SavedArtworkAnalysis {
+  return {
+    color: null,
+    flowerLanguage: null,
+    report: {
+      creationStartedAt: null,
+      creationEndedAt: null,
+      durationSeconds: null,
+      fillRatio: null,
+      colorCount: null,
+    },
+    emotionCurve: null,
+    emotion: null,
+  };
+}
+
+function createArtworkColorAnalysis(
+  colors: string[],
+): SavedArtworkColorAnalysis {
+  return {
+    dominantGroup: 'soft',
+    dominantColor: colors[0] ?? '#E39AA8',
+    groups: {
+      warm: 0,
+      cool: 0,
+      soft: 1,
+      greenBlue: 0,
+      neutral: 0,
+    },
+    palette: colors.map((color, index) => ({
+      color,
+      group: 'soft' as const,
+      weight: 1 - index * 0.1,
+    })),
+  };
+}
+
+function createGardenArtwork(
+  input: Partial<SavedArtwork> & {
+    id: string;
+    createdAt: number;
+  },
+): SavedArtwork {
+  const { id, createdAt, ...overrides } = input;
+
+  return {
+    id,
+    title: `作品-${id}`,
+    drawingBase64: '',
+    previewBase64: null,
+    createdAt,
+    updatedAt: createdAt,
+    isFavorite: false,
+    pattern: {
+      id: `pattern-${id}`,
+      name: `图案-${id}`,
+      color: '#6FA8DC',
+      difficulty: 'medium',
+    },
+    analysis: createEmptyArtworkAnalysis(),
+    creationSession: null,
+    folderPath: `mandala-artworks/${id}`,
+    drawingPath: `mandala-artworks/${id}/drawing.base64`,
+    previewPath: `mandala-artworks/${id}/preview.base64`,
+    ...overrides,
+  };
+}
+
+function createGardenArtworks(count: number) {
+  return Array.from({ length: count }, (_value, index) =>
+    createGardenArtwork({
+      id: `work-${String(index).padStart(2, '0')}`,
+      createdAt: 1_700_000_000_000 + index * 60_000,
+    }),
+  );
+}
+
+function createArtworkSession(
+  overrides: Partial<CreationSession> = {},
+): CreationSession {
+  return {
+    ...createCreationSession(1_700_000_000_000),
+    ...overrides,
+  };
+}
+
+describe('我的秘密花园布局与生长回归', () => {
+  it('四页横滑顺序正确，默认停在时间页，向右滑可露出秘密花园', () => {
+    expect(SECRET_GARDEN_PAGE_ORDER).toEqual([
+      'secret',
+      'time',
+      'emotion',
+      'color',
+    ]);
+    expect(SECRET_GARDEN_DEFAULT_TAB).toBe('time');
+
+    const defaultIndex = getGardenPageIndex(
+      SECRET_GARDEN_DEFAULT_TAB,
+    );
+
+    expect(defaultIndex).toBe(1);
+    expect(getGardenPageIndex('secret')).toBe(defaultIndex - 1);
+    expect(getGardenPageIndex('emotion')).toBe(2);
+    expect(getGardenPageIndex('color')).toBe(3);
+    expect(
+      getGardenPageIndex('unknown' as GardenTab),
+    ).toBe(defaultIndex);
+  });
+
+  it('高亮规格满足约 0.25 秒放大 16% 并轻微上浮', () => {
+    expect(SECRET_GARDEN_FOCUS_DURATION_MS).toBe(250);
+    expect(SECRET_GARDEN_FOCUS_SCALE).toBe(1.16);
+    expect(SECRET_GARDEN_FOCUS_LIFT).toBe(6);
+  });
+
+  it('作品按创作时间升序种植，同时间按 id 稳定排序且不修改入参', () => {
+    const artworks = [
+      createGardenArtwork({
+        id: 'c',
+        createdAt: 300,
+      }),
+      createGardenArtwork({
+        id: 'b',
+        createdAt: 200,
+      }),
+      createGardenArtwork({
+        id: 'a',
+        createdAt: 100,
+      }),
+      createGardenArtwork({
+        id: 'aa',
+        createdAt: 200,
+      }),
+    ];
+    const originalOrder = artworks.map((item) => item.id);
+    const plan = buildSecretGardenPlan(artworks, {
+      viewportWidth: 390,
+      viewportHeight: 580,
+    });
+
+    expect(plan.orderedArtworks.map((item) => item.id)).toEqual([
+      'a',
+      'aa',
+      'b',
+      'c',
+    ]);
+    expect(artworks.map((item) => item.id)).toEqual(originalOrder);
+    expect(plan.placements.map((item) => item.artworkIndex)).toEqual([
+      0, 1, 2, 3,
+    ]);
+  });
+
+  it('每 6 朵一片花圃，放满后自动开放下一片前沿花圃', () => {
+    const expectedBeds: Array<[number, number]> = [
+      [0, 1],
+      [1, 1],
+      [5, 1],
+      [6, 2],
+      [7, 2],
+      [11, 2],
+      [12, 3],
+      [13, 3],
+    ];
+
+    for (const [count, beds] of expectedBeds) {
+      const plan = buildSecretGardenPlan(
+        createGardenArtworks(count),
+        {
+          viewportWidth: 390,
+          viewportHeight: 580,
+        },
+      );
+
+      expect(plan.metrics.bedCount).toBe(beds);
+      expect(plan.metrics.frontierBedIndex).toBe(beds - 1);
+      expect(plan.metrics.frontierIsEmpty).toBe(
+        count > 0 && count % 6 === 0,
+      );
+      expect(plan.nextOpenSpot === null).toBe(
+        !(count > 0 && count % 6 === 0),
+      );
+    }
+  });
+
+  it('空花园不预摆任何花朵，第一幅作品正好落在空状态种植位', () => {
+    const viewport = {
+      viewportWidth: 390,
+      viewportHeight: 580,
+    };
+    const emptyPlan = buildSecretGardenPlan([], viewport);
+
+    expect(emptyPlan.placements).toHaveLength(0);
+    expect(emptyPlan.latestPlacement).toBeNull();
+    expect(emptyPlan.metrics.bedCount).toBe(1);
+    expect(emptyPlan.nextOpenSpot).toBeNull();
+    expect(emptyPlan.emptySpot.bedIndex).toBe(0);
+    expect(emptyPlan.emptySpot.slotIndex).toBe(0);
+
+    const onePlan = buildSecretGardenPlan(
+      createGardenArtworks(1),
+      viewport,
+    );
+    const firstPlacement = onePlan.placements[0];
+
+    expect(onePlan.placements).toHaveLength(1);
+    expect(firstPlacement.centerX).toBeCloseTo(
+      emptyPlan.emptySpot.centerX,
+      6,
+    );
+    expect(firstPlacement.centerY).toBeCloseTo(
+      emptyPlan.emptySpot.centerY,
+      6,
+    );
+    expect(firstPlacement.size).toBeCloseTo(
+      emptyPlan.emptySpot.size,
+      6,
+    );
+  });
+
+  it('追加作品不会改变任何已有花朵的位置与尺寸', () => {
+    const viewport = {
+      viewportWidth: 390,
+      viewportHeight: 580,
+    };
+    const five = createGardenArtworks(5);
+    const six = createGardenArtworks(6);
+    const planBefore = buildSecretGardenPlan(five, viewport);
+    const planAfter = buildSecretGardenPlan(six, viewport);
+
+    for (let index = 0; index < five.length; index += 1) {
+      const before = planBefore.placements[index];
+      const after = planAfter.placements[index];
+
+      expect(after.artwork.id).toBe(before.artwork.id);
+      expect(after.bedIndex).toBe(before.bedIndex);
+      expect(after.slotIndex).toBe(before.slotIndex);
+      expect(after.centerX).toBeCloseTo(before.centerX, 6);
+      expect(after.centerY).toBeCloseTo(before.centerY, 6);
+      expect(after.size).toBeCloseTo(before.size, 6);
+    }
+
+    expect(planAfter.placements[5].bedIndex).toBe(0);
+    expect(planAfter.metrics.bedCount).toBe(2);
+    expect(planAfter.nextOpenSpot?.bedIndex).toBe(1);
+  });
+
+  it('手机与平板尺寸下布局有限、花朵不越界且最近花不会被卡片遮住', () => {
+    const viewports = [
+      { width: 360, height: 500 },
+      { width: 390, height: 580 },
+      { width: 430, height: 660 },
+      { width: 704, height: 760 },
+      { width: 928, height: 540 },
+    ];
+
+    for (const viewport of viewports) {
+      for (const count of [1, 5, 7]) {
+        const plan = buildSecretGardenPlan(
+          createGardenArtworks(count),
+          {
+            viewportWidth: viewport.width,
+            viewportHeight: viewport.height,
+          },
+        );
+        const metrics = plan.metrics;
+        const numericMetrics = [
+          metrics.sceneWidth,
+          metrics.sceneLeft,
+          metrics.unit,
+          metrics.bedHeight,
+          metrics.contentHeight,
+          metrics.maxScroll,
+        ];
+
+        for (const value of numericMetrics) {
+          expect(Number.isFinite(value)).toBe(true);
+        }
+
+        expect(metrics.sceneWidth).toBeLessThanOrEqual(640);
+        expect(metrics.unit).toBeGreaterThanOrEqual(0.82);
+        expect(metrics.unit).toBeLessThanOrEqual(1.28);
+        expect(metrics.maxScroll).toBeGreaterThanOrEqual(0);
+
+        for (const placement of plan.placements) {
+          expect(placement.centerX - placement.size / 2).toBeGreaterThanOrEqual(
+            -0.5,
+          );
+          expect(placement.centerX + placement.size / 2).toBeLessThanOrEqual(
+            metrics.sceneWidth + 0.5,
+          );
+          expect(placement.centerY).toBeGreaterThan(0);
+          expect(placement.centerY).toBeLessThan(metrics.contentHeight);
+        }
+
+        const offset = getInitialScrollOffset(plan);
+        const latest = plan.latestPlacement;
+
+        if (latest) {
+          const viewportY = latest.centerY - offset;
+
+          expect(viewportY).toBeGreaterThanOrEqual(0);
+          expect(viewportY).toBeLessThanOrEqual(
+            metrics.viewportHeight * 0.7,
+          );
+          expect(
+            viewportY + latest.size / 2,
+          ).toBeLessThanOrEqual(metrics.viewportHeight * 0.9);
+        }
+      }
+    }
+  });
+
+  it('默认定位到最近创作的花朵附近，并始终夹紧在 0 到 maxScroll', () => {
+    const viewport = {
+      viewportWidth: 390,
+      viewportHeight: 580,
+    };
+
+    expect(
+      getInitialScrollOffset(
+        buildSecretGardenPlan([], viewport),
+      ),
+    ).toBe(0);
+    expect(
+      getInitialScrollOffset(
+        buildSecretGardenPlan(
+          createGardenArtworks(1),
+          viewport,
+        ),
+      ),
+    ).toBe(0);
+
+    const sevenPlan = buildSecretGardenPlan(
+      createGardenArtworks(7),
+      viewport,
+    );
+    const sevenOffset = getInitialScrollOffset(sevenPlan);
+    const latest = sevenPlan.latestPlacement;
+
+    expect(sevenOffset).toBeGreaterThan(0);
+    expect(latest).not.toBeNull();
+    expect(
+      latest!.centerY - sevenOffset,
+    ).toBeCloseTo(viewport.viewportHeight * 0.5, 5);
+
+    for (let count = 0; count <= 15; count += 1) {
+      const plan = buildSecretGardenPlan(
+        createGardenArtworks(count),
+        viewport,
+      );
+      const offset = getInitialScrollOffset(plan);
+
+      expect(offset).toBeGreaterThanOrEqual(0);
+      expect(offset).toBeLessThanOrEqual(plan.metrics.maxScroll);
+    }
+  });
+
+  it('手指坐标换算与命中测试：单朵命中、空处不命中、重叠取最近', () => {
+    const viewport = {
+      viewportWidth: 390,
+      viewportHeight: 580,
+    };
+    const plan = buildSecretGardenPlan(
+      createGardenArtworks(4),
+      viewport,
+    );
+    const first = plan.placements[0];
+    const radius = Math.max(first.size * 0.6, 22);
+
+    expect(
+      findFlowerAtContentPoint(
+        plan.placements,
+        first.centerX,
+        first.centerY,
+      )?.artwork.id,
+    ).toBe(first.artwork.id);
+    expect(
+      findFlowerAtContentPoint(
+        plan.placements,
+        first.centerX + radius * 0.9,
+        first.centerY,
+      )?.artwork.id,
+    ).toBe(first.artwork.id);
+    expect(
+      findFlowerAtContentPoint(
+        plan.placements,
+        first.centerX + radius * 1.05,
+        first.centerY,
+      ),
+    ).toBeNull();
+    expect(
+      findFlowerAtContentPoint(
+        plan.placements,
+        plan.metrics.sceneWidth - 4,
+        4,
+      ),
+    ).toBeNull();
+
+    const scrollOffset = 123;
+    const point = getContentPointFromFinger({
+      pageX: 40 + plan.metrics.sceneLeft + first.centerX,
+      pageY: 70 + first.centerY - scrollOffset,
+      viewportOriginX: 40,
+      viewportOriginY: 70,
+      sceneLeft: plan.metrics.sceneLeft,
+      scrollOffset,
+    });
+
+    expect(point.x).toBeCloseTo(first.centerX, 6);
+    expect(point.y).toBeCloseTo(first.centerY, 6);
+
+    const otherArtwork = createGardenArtworks(2)[1];
+    const basePlacement = {
+      ...first,
+      centerX: 100,
+      centerY: 100,
+      size: 100,
+      zIndex: 5,
+    };
+    const overlapping = [
+      basePlacement,
+      {
+        ...basePlacement,
+        artwork: otherArtwork,
+        centerX: 130,
+        zIndex: 12,
+      },
+    ];
+
+    expect(
+      findFlowerAtContentPoint(overlapping, 115, 100)?.zIndex,
+    ).toBe(12);
+    expect(
+      findFlowerAtContentPoint(overlapping, 104, 100)?.zIndex,
+    ).toBe(5);
+  });
+
+  it('纵向拖动阈值只在明显纵向移动时触发，横向滑动留给分页', () => {
+    expect(shouldStartVerticalDrag(0, 5)).toBe(false);
+    expect(shouldStartVerticalDrag(12, 5)).toBe(false);
+    expect(shouldStartVerticalDrag(8, 8)).toBe(false);
+    expect(shouldStartVerticalDrag(2, 7)).toBe(true);
+    expect(shouldStartVerticalDrag(0, -12)).toBe(true);
+  });
+});
+
+describe('我的秘密花园表现与矢量绘制回归', () => {
+  it('hex 颜色工具处理 3 位、6 位与非法值', () => {
+    expect(normalizeHexColor('#abc')).toBe('#AABBCC');
+    expect(normalizeHexColor('e39aa8')).toBe('#E39AA8');
+    expect(normalizeHexColor('not-a-color')).toBe('#E39AA8');
+    expect(
+      normalizeHexColor('oops', '#123456'),
+    ).toBe('#123456');
+    expect(mixHex('#000000', '#FFFFFF', 0.5)).toBe(
+      '#808080',
+    );
+    expect(lighten('#000000', 0.5)).toBe('#808080');
+    expect(
+      getRelativeLuminance('#FFFFFF'),
+    ).toBeCloseTo(1, 5);
+    expect(
+      getRelativeLuminance('#000000'),
+    ).toBe(0);
+  });
+
+  it('标题、日期与短记按约定优先级兜底', () => {
+    const patternArtwork = createGardenArtwork({
+      id: 'pattern',
+      createdAt: new Date(2026, 11, 24, 10).getTime(),
+      title: '原始标题',
+      pattern: {
+        id: 'calm-sea',
+        name: '宁静之海',
+        color: '#36A3FF',
+        difficulty: 'medium',
+      },
+    });
+
+    expect(getSecretGardenTitle(patternArtwork)).toBe(
+      '宁静之海',
+    );
+    expect(
+      formatSecretGardenDate(patternArtwork.createdAt),
+    ).toBe('12月24日');
+    expect(getSecretGardenNote(patternArtwork)).toBeNull();
+
+    const paperArtwork = createGardenArtwork({
+      id: 'paper',
+      createdAt: 1_700_000_000_000,
+      creationSession: createArtworkSession({
+        creationMode: 'paper',
+      }),
+    });
+
+    expect(getSecretGardenTitle(paperArtwork)).toBe(
+      '纸质曼陀罗',
+    );
+
+    const languageArtwork = createGardenArtwork({
+      id: 'language',
+      createdAt: 1_700_000_000_000,
+      pattern: null,
+      title: '原始标题',
+      analysis: {
+        ...createEmptyArtworkAnalysis(),
+        flowerLanguage: {
+          title: '宁静之蓝',
+          text: '像一片安静的海。',
+          tags: ['平静'],
+        },
+      },
+    });
+
+    expect(getSecretGardenTitle(languageArtwork)).toBe(
+      '宁静之蓝',
+    );
+    expect(getSecretGardenNote(languageArtwork)).toBeNull();
+
+    const fallbackTitleArtwork = createGardenArtwork({
+      id: 'fallback',
+      createdAt: 1_700_000_000_000,
+      pattern: null,
+      title: '',
+    });
+
+    expect(getSecretGardenTitle(fallbackTitleArtwork)).toBe(
+      '我的曼陀罗',
+    );
+
+    const moodArtwork = createGardenArtwork({
+      id: 'mood',
+      createdAt: 1_700_000_000_000,
+      pattern: null,
+      analysis: {
+        ...createEmptyArtworkAnalysis(),
+        flowerLanguage: {
+          title: '温暖之光',
+          text: '向外流动。',
+          tags: ['活力'],
+        },
+      },
+      creationSession: createArtworkSession({
+        moodAfter: {
+          label: '平静',
+          intensity: 3,
+          text: '  留给自己的一点安静  ',
+          skipped: false,
+          capturedAt: 1_700_000_000_100,
+        },
+      }),
+    });
+
+    expect(getSecretGardenNote(moodArtwork)).toBe(
+      '留给自己的一点安静',
+    );
+
+    const skippedMoodArtwork = createGardenArtwork({
+      id: 'skipped',
+      createdAt: 1_700_000_000_000,
+      pattern: {
+        id: 'calm-sea',
+        name: '宁静之海',
+        color: '#36A3FF',
+        difficulty: 'medium',
+      },
+      title: '原始标题',
+      analysis: {
+        ...createEmptyArtworkAnalysis(),
+        flowerLanguage: {
+          title: '宁静之蓝',
+          text: '像一片安静的海。',
+          tags: ['平静'],
+        },
+      },
+      creationSession: createArtworkSession({
+        moodAfter: {
+          label: null,
+          intensity: null,
+          text: '不记录',
+          skipped: true,
+          capturedAt: 1_700_000_000_100,
+        },
+      }),
+    });
+
+    expect(getSecretGardenNote(skippedMoodArtwork)).toBe(
+      '宁静之蓝',
+    );
+  });
+
+  it('作品调色板优先真实色彩，缺失或过浅时安全回退', () => {
+    const coloredArtwork = createGardenArtwork({
+      id: 'colored',
+      createdAt: 1_700_000_000_000,
+      analysis: {
+        ...createEmptyArtworkAnalysis(),
+        color: createArtworkColorAnalysis([
+          '#3D7DD8',
+          '#F0B54A',
+          '#A3D8F4',
+        ]),
+      },
+    });
+    const colored = getSecretGardenPalette(coloredArtwork);
+
+    expect(colored.primary).toBe('#3D7DD8');
+    expect(colored.secondary).toBe('#F0B54A');
+    expect(colored.inner).toBe('#A3D8F4');
+    expect(colored.centerRing).toBe('#FFF6DF');
+
+    const bareArtwork = createGardenArtwork({
+      id: 'bare',
+      createdAt: 1_700_000_000_000,
+      pattern: {
+        id: 'bad-pattern',
+        name: '测试',
+        color: 'invalid',
+        difficulty: 'easy',
+      },
+    });
+    const bare = getSecretGardenPalette(bareArtwork);
+
+    for (const color of Object.values(bare)) {
+      expect(color).toMatch(/^#[0-9A-F]{6}$/);
+    }
+
+    expect(bare.primary).toBe('#E39AA8');
+    expect(bare.secondary).toBe(lighten('#E39AA8', 0.18));
+
+    const paleArtwork = createGardenArtwork({
+      id: 'pale',
+      createdAt: 1_700_000_000_000,
+      analysis: {
+        ...createEmptyArtworkAnalysis(),
+        color: createArtworkColorAnalysis(['#FFFFFF']),
+      },
+    });
+    const pale = getSecretGardenPalette(paleArtwork);
+
+    expect(pale.primary).not.toBe('#FFFFFF');
+    expect(
+      getRelativeLuminance(pale.primary),
+    ).toBeLessThan(0.88);
+  });
+
+  it('花朵元信息确定且花瓣数量只取 8、10、12', () => {
+    const artworks = createGardenArtworks(24);
+    const allowedCounts = [8, 10, 12];
+
+    for (const artwork of artworks) {
+      const first = buildSecretGardenFlowerMeta(artwork);
+      const second = buildSecretGardenFlowerMeta(artwork);
+
+      expect(second).toEqual(first);
+      expect(allowedCounts).toContain(first.petalCount);
+      expect(first.petalVariant === 0 || first.petalVariant === 1).toBe(
+        true,
+      );
+      expect(first.rotation).toBeGreaterThanOrEqual(0);
+      expect(first.rotation).toBeLessThan(360);
+      expect(first.seed).toBeGreaterThanOrEqual(0);
+      expect(first.hash.length).toBeGreaterThan(0);
+    }
+
+    const a = buildSecretGardenFlowerMeta(
+      createGardenArtwork({
+        id: 'same-id',
+        createdAt: 100,
+      }),
+    );
+    const b = buildSecretGardenFlowerMeta(
+      createGardenArtwork({
+        id: 'same-id',
+        createdAt: 200,
+      }),
+    );
+
+    expect(a.seed).not.toBe(b.seed);
+  });
+
+  it('花瓣与茎叶矢量路径确定、完整且不含非法数字', () => {
+    const invalidNumberPattern = /NaN|undefined|Infinity/;
+    const artworks = createGardenArtworks(12);
+
+    for (const artwork of artworks) {
+      const meta = buildSecretGardenFlowerMeta(artwork);
+      const petals = buildPetalArt(meta);
+      const samePetals = buildPetalArt(meta);
+
+      expect(samePetals).toEqual(petals);
+
+      for (const pathD of Object.values(petals)) {
+        expect(pathD.length).toBeGreaterThan(0);
+        expect(pathD).not.toMatch(invalidNumberPattern);
+      }
+
+      const stem = buildGardenStemArt(meta.seed);
+      const sameStem = buildGardenStemArt(meta.seed);
+
+      expect(sameStem).toEqual(stem);
+
+      for (const pathD of Object.values(stem)) {
+        expect(pathD.length).toBeGreaterThan(0);
+        expect(pathD).not.toMatch(invalidNumberPattern);
+      }
+    }
+
+    const seedA = buildSecretGardenFlowerMeta(
+      createGardenArtwork({ id: 'flower-a', createdAt: 1 }),
+    );
+    const seedB = buildSecretGardenFlowerMeta(
+      createGardenArtwork({ id: 'flower-b', createdAt: 2 }),
+    );
+
+    expect(buildPetalArt(seedA)).not.toEqual(
+      buildPetalArt(seedB),
+    );
+  });
+
+  it('花圃背景确定、分片有变化，小径首尾在水平中心并连续衔接', () => {
+    const invalidNumberPattern = /NaN|undefined|Infinity/;
+    const input = {
+      bedIndex: 0,
+      sceneWidth: 390,
+      bedHeight: 580,
+      unit: 1,
+      isFirstBed: true,
+      isLastBed: false,
+    };
+    const first = buildBedBackdropArt(input);
+    const repeat = buildBedBackdropArt(input);
+
+    expect(repeat).toEqual(first);
+
+    for (const pathD of Object.values(first)) {
+      expect(pathD).not.toMatch(invalidNumberPattern);
+    }
+
+    expect(first.backFence.length).toBeGreaterThan(0);
+    expect(first.pathBase.length).toBeGreaterThan(0);
+    expect(first.foliageDeep.length).toBeGreaterThan(0);
+    expect(first.wildflowerWhite.length).toBeGreaterThan(0);
+
+    const second = buildBedBackdropArt({
+      ...input,
+      bedIndex: 1,
+      isFirstBed: false,
+    });
+
+    expect(second.pathBase).toBe(first.pathBase);
+    expect(second.backFence).toBe('');
+    expect(second.foliageDeep).not.toBe(first.foliageDeep);
+
+    expect(getGardenPathCenterX(0, 390)).toBeCloseTo(195, 6);
+    expect(getGardenPathCenterX(1, 390)).toBeCloseTo(195, 6);
+    expect(getGardenPathCenterX(0, 640)).toBeCloseTo(320, 6);
+    expect(getGardenPathCenterX(1, 640)).toBeCloseTo(320, 6);
+
+    const frontA = buildBedFrontFoliageArt({
+      bedIndex: 0,
+      sceneWidth: 390,
+      bedHeight: 580,
+      unit: 1,
+    });
+    const frontARepeat = buildBedFrontFoliageArt({
+      bedIndex: 0,
+      sceneWidth: 390,
+      bedHeight: 580,
+      unit: 1,
+    });
+    const frontB = buildBedFrontFoliageArt({
+      bedIndex: 1,
+      sceneWidth: 390,
+      bedHeight: 580,
+      unit: 1,
+    });
+
+    expect(frontARepeat).toEqual(frontA);
+
+    for (const pathD of Object.values(frontA)) {
+      expect(pathD.length).toBeGreaterThan(0);
+      expect(pathD).not.toMatch(invalidNumberPattern);
+    }
+
+    expect(frontB).not.toEqual(frontA);
+  });
+
+  it('花园页接入秘密花园分页，默认仍为时间页', () => {
+    const gardenScreen = readProjectFile(
+      'src/screens/Garden/GardenScreen.tsx',
+    );
+    const appSource = readProjectFile('App.tsx');
+
+    expect(gardenScreen).toContain('SecretGardenView');
+    expect(gardenScreen).toContain('GardenSwipeStatusBar');
+    expect(gardenScreen).toContain('pagingEnabled');
+    expect(gardenScreen).toContain('SECRET_GARDEN_PAGE_ORDER');
+    expect(appSource).toContain(
+      "useState<GardenTab>('time')",
     );
   });
 });

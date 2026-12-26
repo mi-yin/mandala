@@ -1,6 +1,6 @@
 import type { SavedArtwork, SavedArtworkColorGroupKey } from '../../storage/savedArtworkStore';
 
-export type GardenTab = 'time' | 'emotion' | 'color';
+export type GardenTab = 'time' | 'emotion' | 'color' | 'secret';
 export type EmotionKey = 'calm' | 'energy' | 'release' | 'recovery' | 'unrecorded';
 export type ColorGroupKey = SavedArtworkColorGroupKey;
 
