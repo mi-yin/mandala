@@ -31,6 +31,13 @@ import {
   type BrushRenderStroke,
 } from '../utils/androidBrushRenderer';
 import {
+  PENCIL_PAPER_SOFTNESS,
+  PENCIL_TEXELS_PER_DP,
+  buildPencilCoverageGrid,
+  buildPencilTexturePixels,
+  samplePencilPaper,
+} from '../utils/pencilTextureRenderer';
+import {
   TABLET_MIN_SHORT_SIDE,
   getResponsiveLayout,
 } from '../styles/responsive';
@@ -626,6 +633,10 @@ describe('Android 多画笔质感渲染回归', () => {
     );
     expect(blots.length).toBeGreaterThan(0);
     primitives.forEach((item) => {
+      if (item.kind === 'image') {
+        return;
+      }
+
       expect(item.opacity).toBeGreaterThan(0);
       expect(item.opacity).toBeLessThanOrEqual(1);
     });
@@ -638,7 +649,7 @@ describe('Android 多画笔质感渲染回归', () => {
     });
   });
 
-  it('彩铅包含基础 ribbon 与确定性颗粒', () => {
+  it('彩铅输出单张纸纹贴图，不再叠加深色圆点', () => {
     const first = buildBrushPrimitives(
       makeStroke('pencil'),
     );
@@ -646,15 +657,27 @@ describe('Android 多画笔质感渲染回归', () => {
       makeStroke('pencil'),
     );
 
+    expect(first).toHaveLength(1);
+    expect(first[0].kind).toBe('image');
+
+    if (first[0].kind === 'image') {
+      expect(
+        first[0].href.startsWith(
+          'data:image/png;base64,',
+        ),
+      ).toBe(true);
+      expect(first[0].width).toBeGreaterThan(0);
+      expect(first[0].height).toBeGreaterThan(0);
+    }
+
+    expect(first).toEqual(second);
     expect(
       first.some(
-        (item) => item.kind === 'ribbon',
+        (item) =>
+          item.kind === 'circle' ||
+          item.kind === 'ribbon',
       ),
-    ).toBe(true);
-    expect(
-      first.some((item) => item.kind === 'circle'),
-    ).toBe(true);
-    expect(first).toEqual(second);
+    ).toBe(false);
   });
 
   it('蜡笔包含虚线粗糙层与颗粒', () => {
@@ -720,6 +743,10 @@ describe('Android 多画笔质感渲染回归', () => {
     );
     expect(mist.length).toBeGreaterThan(0);
     primitives.forEach((item) => {
+      if (item.kind === 'image') {
+        return;
+      }
+
       expect(item.opacity).toBeLessThanOrEqual(
         0.2,
       );
@@ -733,25 +760,23 @@ describe('Android 多画笔质感渲染回归', () => {
     });
   });
 
-  it('彩铅与蜡笔颗粒半径不低于可见阈值且与主线有对比', () => {
-    ['pencil', 'crayon'].forEach((brushType) => {
-      const circles = buildBrushPrimitives(
-        makeStroke(brushType),
-      ).filter((item) => item.kind === 'circle');
+  it('蜡笔颗粒半径不低于可见阈值且与主线有对比', () => {
+    const circles = buildBrushPrimitives(
+      makeStroke('crayon'),
+    ).filter((item) => item.kind === 'circle');
 
-      expect(circles.length).toBeGreaterThan(0);
-      circles.forEach((item) => {
-        if (item.kind === 'circle') {
-          expect(item.r).toBeGreaterThanOrEqual(
-            0.65,
-          );
-          expect(item.fill).not.toBe('#18B7AA');
-        }
-      });
+    expect(circles.length).toBeGreaterThan(0);
+    circles.forEach((item) => {
+      if (item.kind === 'circle') {
+        expect(item.r).toBeGreaterThanOrEqual(
+          0.65,
+        );
+        expect(item.fill).not.toBe('#18B7AA');
+      }
     });
   });
 
-  it('颗粒密度只与笔迹长度相关，不受输入点数量影响', () => {
+  it('彩铅按弧长推进 stamp，结果不受输入点数量影响', () => {
     const sparsePoints = Array.from(
       { length: 8 },
       (_, index) => ({
@@ -768,22 +793,48 @@ describe('Android 多画笔质感渲染回归', () => {
         pressure: 0.6,
       }),
     );
-    const countGrain = (points: typeof sparsePoints) =>
-      buildBrushPrimitives(
+    const render = (points: typeof sparsePoints) =>
+      buildPencilTexturePixels([
         makeStroke('pencil', {
           points,
           pressureMode: 'velocity',
         }),
-      ).filter((item) => item.kind === 'circle').length;
-    const sparseGrain = countGrain(sparsePoints);
-    const denseGrain = countGrain(densePoints);
+      ]);
+    const sparse = render(sparsePoints);
+    const dense = render(densePoints);
 
-    expect(sparseGrain).toBeGreaterThan(0);
-    expect(
-      Math.abs(sparseGrain - denseGrain),
-    ).toBeLessThanOrEqual(
-      Math.max(sparseGrain, denseGrain) * 0.4,
-    );
+    expect(sparse).not.toBeNull();
+    expect(dense).not.toBeNull();
+
+    if (sparse && dense) {
+      expect(sparse.widthPx).toBe(
+        dense.widthPx,
+      );
+      expect(sparse.heightPx).toBe(
+        dense.heightPx,
+      );
+
+      let different = 0;
+
+      for (
+        let index = 0;
+        index < sparse.rgba.length;
+        index += 4
+      ) {
+        if (
+          Math.abs(
+            sparse.rgba[index + 3] -
+              dense.rgba[index + 3],
+          ) > 12
+        ) {
+          different++;
+        }
+      }
+
+      expect(
+        different / (sparse.rgba.length / 4),
+      ).toBeLessThan(0.02);
+    }
   });
 
   it('蜡笔虚线层为单条连续路径且虚线间隔随笔宽缩放', () => {
@@ -838,14 +889,8 @@ describe('Android 多画笔质感渲染回归', () => {
 
     expect(pen).toHaveLength(1);
     expect(pen[0].kind).toBe('ribbon');
-    expect(
-      pencil.filter(
-        (item) => item.kind === 'ribbon',
-      ),
-    ).toHaveLength(1);
-    expect(pencil.length).toBeLessThanOrEqual(
-      1 + 141,
-    );
+    expect(pencil).toHaveLength(1);
+    expect(pencil[0].kind).toBe('image');
   });
 
   it('mixHexColor 支持混色、边界与非法输入回退', () => {
@@ -920,6 +965,17 @@ describe('Android 多画笔质感渲染回归', () => {
         0,
       );
       primitives.forEach((item) => {
+        if (item.kind === 'image') {
+          expect(item.width).toBeGreaterThan(0);
+          expect(item.height).toBeGreaterThan(0);
+          expect(
+            item.href.startsWith(
+              'data:image/png;base64,',
+            ),
+          ).toBe(true);
+          return;
+        }
+
         expect(item.opacity).toBeGreaterThan(0);
         expect(item.opacity).toBeLessThanOrEqual(1);
 
@@ -974,6 +1030,321 @@ describe('登录页横屏与平板布局回归', () => {
       );
       expect(innerWidth).toBeLessThanOrEqual(460);
     });
+  });
+});
+
+describe('彩铅纸纹阈值渲染回归', () => {
+  const PENCIL_COLOR = '#3F6FD8';
+
+  const makePencil = (
+    overrides: Partial<BrushRenderStroke> = {},
+  ): BrushRenderStroke => ({
+    id: 'pencil-paper-test',
+    color: PENCIL_COLOR,
+    width: 8,
+    pressureMode: 'stylus',
+    points: [
+      { x: 40, y: 40, pressure: 0.6 },
+      { x: 140, y: 40, pressure: 0.6 },
+    ],
+    brushType: 'pencil',
+    ...overrides,
+  });
+
+  const getBandStats = (
+    pixels: NonNullable<
+      ReturnType<typeof buildPencilTexturePixels>
+    >,
+    topDp: number,
+    bottomDp: number,
+  ) => {
+    const scale = PENCIL_TEXELS_PER_DP;
+    const startY = Math.max(
+      0,
+      Math.ceil((topDp - pixels.originY) * scale),
+    );
+    const endY = Math.min(
+      pixels.heightPx - 1,
+      Math.floor((bottomDp - pixels.originY) * scale),
+    );
+    let total = 0;
+    let colored = 0;
+    let holes = 0;
+    let inkSum = 0;
+
+    for (let y = startY; y <= endY; y++) {
+      for (let x = 0; x < pixels.widthPx; x++) {
+        const alpha =
+          pixels.rgba[(y * pixels.widthPx + x) * 4 + 3];
+        total++;
+        inkSum += alpha;
+
+        if (alpha > 8) {
+          colored++;
+        } else {
+          holes++;
+        }
+      }
+    }
+
+    return {
+      total,
+      coloredRatio: colored / total,
+      holeRatio: holes / total,
+      inkSum,
+    };
+  };
+
+  it('纸纹固定在画布坐标上且连续可复现', () => {
+    expect(samplePencilPaper(12.34, 56.78)).toBe(
+      samplePencilPaper(12.34, 56.78),
+    );
+
+    let min = 1;
+    let max = 0;
+    let sum = 0;
+    let sumSq = 0;
+    let count = 0;
+
+    for (let gy = 0; gy < 40; gy++) {
+      for (let gx = 0; gx < 40; gx++) {
+        const value = samplePencilPaper(
+          gx * 0.37,
+          gy * 0.41,
+        );
+
+        min = Math.min(min, value);
+        max = Math.max(max, value);
+        sum += value;
+        sumSq += value * value;
+        count++;
+      }
+    }
+
+    expect(min).toBeGreaterThanOrEqual(0.02);
+    expect(max).toBeLessThanOrEqual(
+      1 - PENCIL_PAPER_SOFTNESS + 0.0001,
+    );
+
+    const variance = sumSq / count - (sum / count) ** 2;
+
+    expect(Math.sqrt(variance)).toBeGreaterThan(0.05);
+  });
+
+  it('采样网格对齐全局画布坐标，不随笔触包围盒偏移', () => {
+    const gridA = buildPencilCoverageGrid([
+      makePencil(),
+    ]);
+    const gridB = buildPencilCoverageGrid([
+      makePencil({
+        id: 'pencil-paper-test-b',
+        points: [
+          { x: 40.3, y: 40, pressure: 0.6 },
+          { x: 140, y: 40, pressure: 0.6 },
+        ],
+      }),
+    ]);
+
+    expect(gridA).not.toBeNull();
+    expect(gridB).not.toBeNull();
+
+    [gridA, gridB].forEach((grid) => {
+      if (!grid) {
+        return;
+      }
+
+      const texelX =
+        grid.originX * PENCIL_TEXELS_PER_DP + 0.5;
+      const texelY =
+        grid.originY * PENCIL_TEXELS_PER_DP + 0.5;
+
+      expect(
+        Math.abs(texelX - Math.round(texelX)) -
+          0.5,
+      ).toBeCloseTo(0, 6);
+      expect(
+        Math.abs(texelY - Math.round(texelY)) -
+          0.5,
+      ).toBeCloseTo(0, 6);
+    });
+  });
+
+  it('轻压单遍稀疏露白，笔压同时控制半径与流量', () => {
+    const light = buildPencilTexturePixels([
+      makePencil({
+        id: 'pencil-light',
+        points: [
+          { x: 40, y: 40, pressure: 0.1 },
+          { x: 140, y: 40, pressure: 0.1 },
+        ],
+      }),
+    ]);
+    const heavy = buildPencilTexturePixels([
+      makePencil({
+        id: 'pencil-heavy',
+        points: [
+          { x: 40, y: 40, pressure: 0.92 },
+          { x: 140, y: 40, pressure: 0.92 },
+        ],
+      }),
+    ]);
+
+    expect(light).not.toBeNull();
+    expect(heavy).not.toBeNull();
+
+    if (light && heavy) {
+      const lightStats = getBandStats(light, 38, 42);
+      const heavyStats = getBandStats(
+        heavy,
+        36,
+        44,
+      );
+
+      expect(lightStats.holeRatio).toBeGreaterThan(
+        0.45,
+      );
+      expect(heavyStats.coloredRatio).toBeGreaterThan(
+        lightStats.coloredRatio,
+      );
+      expect(heavyStats.inkSum).toBeGreaterThan(
+        lightStats.inkSum * 1.8,
+      );
+      expect(heavy.heightPx).toBeGreaterThan(
+        light.heightPx,
+      );
+
+      for (
+        let index = 0;
+        index < heavy.rgba.length;
+        index += 4
+      ) {
+        if (heavy.rgba[index + 3] === 0) {
+          continue;
+        }
+
+        expect(heavy.rgba[index]).toBeGreaterThanOrEqual(
+          55,
+        );
+        expect(
+          heavy.rgba[index + 1],
+        ).toBeGreaterThanOrEqual(97);
+        expect(
+          heavy.rgba[index + 2],
+        ).toBeGreaterThanOrEqual(190);
+      }
+    }
+  });
+
+  it('纸纹空隙完全透明露白，不产生深色圆点', () => {
+    const pixels = buildPencilTexturePixels([
+      makePencil(),
+    ]);
+
+    expect(pixels).not.toBeNull();
+
+    if (!pixels) {
+      return;
+    }
+
+    const stats = getBandStats(pixels, 39, 41);
+    let transparentPixels = 0;
+
+    for (
+      let index = 0;
+      index < pixels.rgba.length;
+      index += 4
+    ) {
+      if (pixels.rgba[index + 3] === 0) {
+        transparentPixels++;
+      }
+    }
+
+    expect(stats.holeRatio).toBeGreaterThan(0.2);
+    expect(transparentPixels).toBeGreaterThan(0);
+  });
+
+  it('来回叠涂三遍交叠处明显加深且纸纹仍可见', () => {
+    const single = buildPencilTexturePixels([
+      makePencil(),
+    ]);
+    const multiPoints: BrushRenderStroke['points'] =
+      [];
+
+    for (let pass = 0; pass < 3; pass++) {
+      for (let index = 0; index <= 20; index++) {
+        const t =
+          pass % 2 === 0
+            ? index / 20
+            : 1 - index / 20;
+
+        multiPoints.push({
+          x: 40 + t * 100,
+          y: 40,
+          pressure: 0.6,
+        });
+      }
+    }
+
+    const multi = buildPencilTexturePixels([
+      makePencil({
+        id: 'pencil-multi',
+        points: multiPoints,
+      }),
+    ]);
+
+    expect(single).not.toBeNull();
+    expect(multi).not.toBeNull();
+
+    if (single && multi) {
+      const singleStats = getBandStats(
+        single,
+        39,
+        41,
+      );
+      const multiStats = getBandStats(
+        multi,
+        39,
+        41,
+      );
+
+      expect(multiStats.inkSum).toBeGreaterThan(
+        singleStats.inkSum * 1.35,
+      );
+      expect(multiStats.holeRatio).toBeGreaterThan(
+        0.03,
+      );
+      expect(multiStats.holeRatio).toBeLessThan(
+        singleStats.holeRatio,
+      );
+    }
+  });
+
+  it('同组多遍同色笔触共享覆盖度并保持确定性', () => {
+    const first = buildPencilTexturePixels([
+      makePencil({ id: 'pencil-finish-1' }),
+    ]);
+    const stacked = buildPencilTexturePixels([
+      makePencil({ id: 'pencil-finish-1' }),
+      makePencil({ id: 'pencil-finish-2' }),
+    ]);
+    const repeated = buildPencilTexturePixels([
+      makePencil({ id: 'pencil-finish-1' }),
+      makePencil({ id: 'pencil-finish-2' }),
+    ]);
+
+    expect(first).not.toBeNull();
+    expect(stacked).not.toBeNull();
+
+    if (first && stacked) {
+      expect(
+        getBandStats(stacked, 39, 41).inkSum,
+      ).toBeGreaterThan(
+        getBandStats(first, 39, 41).inkSum * 1.3,
+      );
+      expect(stacked.rgba).toEqual(
+        repeated?.rgba,
+      );
+    }
   });
 });
 

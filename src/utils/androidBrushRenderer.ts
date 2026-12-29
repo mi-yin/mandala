@@ -6,6 +6,7 @@ import {
   getWidthFactorFromPressure,
   type BrushPressureMode,
 } from './androidBrushPressure';
+import { renderPencilTextureGroup } from './pencilTextureRenderer';
 
 export type BrushRenderPoint = {
   x: number;
@@ -49,10 +50,20 @@ export type BrushRibbonPrimitive = {
   opacity: number;
 };
 
+export type BrushImagePrimitive = {
+  kind: 'image';
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  href: string;
+};
+
 export type BrushPrimitive =
   | BrushPathPrimitive
   | BrushCirclePrimitive
-  | BrushRibbonPrimitive;
+  | BrushRibbonPrimitive
+  | BrushImagePrimitive;
 
 const RIBBON_MIN_HALF_WIDTH = 0.45;
 
@@ -802,25 +813,18 @@ export function buildBrushPrimitives(
     }
 
     case 'pencil': {
-      const core = buildRibbonLayer(stroke, {
-        widthRatio: 1,
-        opacity: 0.52,
-      });
-      const grain = buildGrainPrimitives(stroke, {
-        spacing: clamp(baseWidth * 0.22, 0.8, 2.2),
-        spreadRatio: 0.5,
-        radiusRatioMin: 0.1,
-        radiusRatioMax: 0.26,
-        radiusMin: 0.7,
-        radiusMax: 2.2,
-        opacityMin: 0.28,
-        opacityMax: 0.6,
-        darken: 0.22,
-        maxDots: 140,
-        seed: 'pencil-grain',
-      });
+      const image = renderPencilTextureGroup([stroke]);
 
-      return [...core, ...grain];
+      if (!image) {
+        return [];
+      }
+
+      return [
+        {
+          kind: 'image',
+          ...image,
+        },
+      ];
     }
 
     case 'watercolor': {

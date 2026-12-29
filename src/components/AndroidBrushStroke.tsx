@@ -1,6 +1,7 @@
 import {
   Circle,
   G,
+  Image as SvgImage,
   Path,
 } from 'react-native-svg';
 
@@ -47,6 +48,20 @@ export function AndroidBrushStroke({
               fill={primitive.fill}
               opacity={primitive.opacity}
               stroke="none"
+            />
+          );
+        }
+
+        if (primitive.kind === 'image') {
+          return (
+            <SvgImage
+              key={`${stroke.id}-image-${index}`}
+              x={primitive.x}
+              y={primitive.y}
+              width={primitive.width}
+              height={primitive.height}
+              href={{ uri: primitive.href }}
+              preserveAspectRatio="none"
             />
           );
         }

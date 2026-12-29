@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Alert,
   Image,
@@ -19,6 +19,7 @@ import {
   isNativeStylusInputAvailable,
 } from '../components/AndroidStylusCanvas';
 import { AndroidBrushStroke } from '../components/AndroidBrushStroke';
+import { AndroidPencilLayer } from '../components/AndroidPencilLayer';
 import { BrushPicker } from '../components/BrushPicker';
 import { ScreenContainer } from '../components/layout/ScreenContainer';
 import type { StylusInputPayload } from '../../modules/expo-stylus-input';
@@ -107,6 +108,52 @@ const brushSizes = [
   { label: '粗笔', width: 11 },
 ];
 
+type StrokeBounds = {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+};
+
+function getStrokeBounds(stroke: Stroke): StrokeBounds {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+
+  stroke.points.forEach((point) => {
+    minX = Math.min(minX, point.x);
+    maxX = Math.max(maxX, point.x);
+    minY = Math.min(minY, point.y);
+    maxY = Math.max(maxY, point.y);
+  });
+
+  if (!Number.isFinite(minX)) {
+    return { minX: 0, maxX: 0, minY: 0, maxY: 0 };
+  }
+
+  const padding = stroke.width * 0.9 + 2;
+
+  return {
+    minX: minX - padding,
+    maxX: maxX + padding,
+    minY: minY - padding,
+    maxY: maxY + padding,
+  };
+}
+
+function boundsIntersect(
+  a: StrokeBounds,
+  b: StrokeBounds,
+) {
+  return (
+    a.minX <= b.maxX &&
+    a.maxX >= b.minX &&
+    a.minY <= b.maxY &&
+    a.maxY >= b.minY
+  );
+}
+
 export function PencilKitDrawingScreen({
   onBack,
   onSaved,
@@ -115,6 +162,7 @@ export function PencilKitDrawingScreen({
 }: PencilKitDrawingScreenProps) {
   const [strokes, setStrokes] = useState<Stroke[]>([]);
   const [redoStack, setRedoStack] = useState<Stroke[]>([]);
+  const [activeStrokeId, setActiveStrokeId] = useState<string | null>(null);
   const [currentColor, setCurrentColor] = useState(
     creationSession?.selectedPattern?.color ??
       pattern?.color ??
@@ -213,6 +261,7 @@ export function PencilKitDrawingScreen({
     }
 
     setRedoStack([]);
+    setActiveStrokeId(stroke.id);
     setStrokes((current) => [...current, stroke]);
   };
 
@@ -300,6 +349,7 @@ export function PencilKitDrawingScreen({
     activeStrokeRef.current = null;
     lastInputRef.current = null;
     canvasOriginRef.current = null;
+    setActiveStrokeId(null);
   };
 
   const inputHandlersRef = useRef<InputHandlers>({
@@ -494,6 +544,97 @@ export function PencilKitDrawingScreen({
     }
   };
 
+  /*
+   * 连续、同色且空间相邻的铅笔迹合并成一层按纸纹阈值渲染，
+   * 让来回叠涂共享覆盖度；正在绘制的那一笔单独渲染，松手后再合并加深。
+   */
+  const strokeLayers: ReactNode[] = [];
+  {
+    let pencilGroup: Stroke[] = [];
+    let pencilColor: string | null = null;
+    let pencilBounds: StrokeBounds | null = null;
+
+    const flushPencilGroup = () => {
+      if (!pencilGroup.length) {
+        return;
+      }
+
+      strokeLayers.push(
+        <AndroidPencilLayer
+          key={`pencil-${pencilGroup[0].id}`}
+          strokes={pencilGroup}
+        />,
+      );
+      pencilGroup = [];
+      pencilColor = null;
+      pencilBounds = null;
+    };
+
+    strokes.forEach((stroke) => {
+      const isPencil =
+        getBrushPreset(stroke.brushType).id ===
+        'pencil';
+
+      if (!isPencil) {
+        flushPencilGroup();
+        strokeLayers.push(
+          <AndroidBrushStroke
+            key={stroke.id}
+            stroke={stroke}
+          />,
+        );
+        return;
+      }
+
+      if (stroke.id === activeStrokeId) {
+        flushPencilGroup();
+        strokeLayers.push(
+          <AndroidBrushStroke
+            key={stroke.id}
+            stroke={stroke}
+          />,
+        );
+        return;
+      }
+
+      const bounds = getStrokeBounds(stroke);
+
+      if (
+        pencilGroup.length &&
+        (pencilColor !== stroke.color ||
+          !pencilBounds ||
+          !boundsIntersect(pencilBounds, bounds))
+      ) {
+        flushPencilGroup();
+      }
+
+      pencilColor = stroke.color;
+      pencilGroup.push(stroke);
+      pencilBounds = pencilBounds
+        ? {
+            minX: Math.min(
+              pencilBounds.minX,
+              bounds.minX,
+            ),
+            maxX: Math.max(
+              pencilBounds.maxX,
+              bounds.maxX,
+            ),
+            minY: Math.min(
+              pencilBounds.minY,
+              bounds.minY,
+            ),
+            maxY: Math.max(
+              pencilBounds.maxY,
+              bounds.maxY,
+            ),
+          }
+        : bounds;
+    });
+
+    flushPencilGroup();
+  }
+
   return (
     <ScreenContainer
       horizontalPadding={false}
@@ -598,12 +739,7 @@ export function PencilKitDrawingScreen({
               height="100%"
               pointerEvents="none"
             >
-              {strokes.map((stroke) => (
-                <AndroidBrushStroke
-                  key={stroke.id}
-                  stroke={stroke}
-                />
-              ))}
+              {strokeLayers}
             </Svg>
 
             {isNativeStylusInputAvailable ? (
