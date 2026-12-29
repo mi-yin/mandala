@@ -4,10 +4,19 @@ import { fs, ms, s, vs } from './responsive';
 
 export function createLoginStyles(layout: ResponsiveLayout) {
   const formMaxWidth = 460;
+
+  // ScreenContainer 已经把内容限制在 contentMaxWidth 内，
+  // 留白必须按实际容器宽度计算，否则横屏/平板上双重留白会把表单压扁甚至压成 0 宽。
+  const containerWidth = Math.min(
+    layout.width,
+    layout.contentMaxWidth,
+  );
   const sidePadding = Math.max(
     layout.contentPadding,
-    Math.round((layout.width - formMaxWidth) / 2),
+    Math.round((containerWidth - formMaxWidth) / 2),
   );
+  const compactLandscape =
+    layout.isLandscape && !layout.isTablet;
 
   return StyleSheet.create({
     safe: { flex: 1, backgroundColor: '#F4F7F8' },
@@ -15,7 +24,11 @@ export function createLoginStyles(layout: ResponsiveLayout) {
     scroll: { flex: 1 },
     content: {
       paddingHorizontal: sidePadding,
-      paddingTop: layout.isTablet ? vs(64) : vs(96),
+      paddingTop: layout.isTablet
+        ? vs(64)
+        : compactLandscape
+          ? vs(24)
+          : vs(96),
       paddingBottom: layout.screenBottom,
     },
     welcome: {
@@ -24,7 +37,7 @@ export function createLoginStyles(layout: ResponsiveLayout) {
       fontSize: fs(22),
       lineHeight: fs(28),
       fontWeight: '600',
-      marginTop: ms(20),
+      marginTop: compactLandscape ? 0 : ms(20),
       marginBottom: ms(6),
     },
     brand: {
@@ -41,7 +54,11 @@ export function createLoginStyles(layout: ResponsiveLayout) {
       color: '#78909C',
       fontSize: fs(18),
       lineHeight: fs(24),
-      marginBottom: layout.isTablet ? vs(54) : vs(64),
+      marginBottom: compactLandscape
+        ? vs(28)
+        : layout.isTablet
+          ? vs(54)
+          : vs(64),
     },
     brandFont: {
       fontFamily: 'NotoSerifSC_700Bold',

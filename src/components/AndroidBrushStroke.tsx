@@ -39,6 +39,18 @@ export function AndroidBrushStroke({
           );
         }
 
+        if (primitive.kind === 'ribbon') {
+          return (
+            <Path
+              key={`${stroke.id}-ribbon-${index}`}
+              d={primitive.d}
+              fill={primitive.fill}
+              opacity={primitive.opacity}
+              stroke="none"
+            />
+          );
+        }
+
         return (
           <Path
             key={`${stroke.id}-path-${index}`}

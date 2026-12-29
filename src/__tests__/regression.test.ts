@@ -1,6 +1,8 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
+import { StyleSheet } from 'react-native';
+
 import {
   analyzeAndroidStrokeColors,
   analyzeLegacyAndroidDrawing,
@@ -24,12 +26,15 @@ import {
 import {
   buildBrushPrimitives,
   countBrushPrimitives,
+  mixHexColor,
+  resampleBrushPoints,
   type BrushRenderStroke,
 } from '../utils/androidBrushRenderer';
 import {
   TABLET_MIN_SHORT_SIDE,
   getResponsiveLayout,
 } from '../styles/responsive';
+import { createLoginStyles } from '../styles/loginStyles';
 import {
   SECRET_GARDEN_DEFAULT_TAB,
   SECRET_GARDEN_FOCUS_DURATION_MS,
@@ -570,20 +575,36 @@ describe('Android 多画笔质感渲染回归', () => {
     }
   });
 
-  it('马克笔忽略压力变化，只生成一条等宽路径', () => {
+  it('马克笔忽略压力变化，生成等宽路径与高光层', () => {
     const primitives = buildBrushPrimitives(
       makeStroke('marker'),
     );
+    const paths = primitives.filter(
+      (item) => item.kind === 'path',
+    );
+    const ribbons = primitives.filter(
+      (item) => item.kind === 'ribbon',
+    );
 
-    expect(primitives).toHaveLength(1);
-    expect(primitives[0].kind).toBe('path');
+    expect(paths).toHaveLength(1);
+    expect(ribbons).toHaveLength(1);
 
-    if (primitives[0].kind === 'path') {
-      expect(primitives[0].strokeWidth).toBe(
+    if (paths[0].kind === 'path') {
+      expect(paths[0].strokeWidth).toBe(
         8,
       );
-      expect(primitives[0].opacity).toBeCloseTo(
+      expect(paths[0].opacity).toBeCloseTo(
         0.72,
+        6,
+      );
+    }
+
+    if (ribbons[0].kind === 'ribbon') {
+      expect(ribbons[0].fill).toBe(
+        mixHexColor('#18B7AA', 'white', 0.35),
+      );
+      expect(ribbons[0].opacity).toBeCloseTo(
+        0.2,
         6,
       );
     }
@@ -593,35 +614,31 @@ describe('Android 多画笔质感渲染回归', () => {
     const primitives = buildBrushPrimitives(
       makeStroke('watercolor'),
     );
-    const paths = primitives.filter(
-      (item) => item.kind === 'path',
+    const ribbons = primitives.filter(
+      (item) => item.kind === 'ribbon',
+    );
+    const blots = primitives.filter(
+      (item) => item.kind === 'circle',
     );
 
-    expect(paths.length).toBeGreaterThanOrEqual(
+    expect(ribbons.length).toBeGreaterThanOrEqual(
       3,
     );
-    expect(
-      primitives.some(
-        (item) => item.kind === 'circle',
-      ),
-    ).toBe(true);
+    expect(blots.length).toBeGreaterThan(0);
     primitives.forEach((item) => {
       expect(item.opacity).toBeGreaterThan(0);
       expect(item.opacity).toBeLessThanOrEqual(1);
     });
-
-    if (
-      paths[0].kind === 'path' &&
-      paths[1].kind === 'path' &&
-      paths[2].kind === 'path'
-    ) {
-      expect(paths[0].strokeWidth).toBeGreaterThan(
-        paths[2].strokeWidth,
-      );
-    }
+    blots.forEach((item) => {
+      if (item.kind === 'circle') {
+        expect(item.r).toBeGreaterThanOrEqual(
+          1.2,
+        );
+      }
+    });
   });
 
-  it('彩铅包含基础路径与确定性颗粒', () => {
+  it('彩铅包含基础 ribbon 与确定性颗粒', () => {
     const first = buildBrushPrimitives(
       makeStroke('pencil'),
     );
@@ -630,7 +647,9 @@ describe('Android 多画笔质感渲染回归', () => {
     );
 
     expect(
-      first.some((item) => item.kind === 'path'),
+      first.some(
+        (item) => item.kind === 'ribbon',
+      ),
     ).toBe(true);
     expect(
       first.some((item) => item.kind === 'circle'),
@@ -647,7 +666,7 @@ describe('Android 多画笔质感渲染回归', () => {
       primitives.some(
         (item) =>
           item.kind === 'path' &&
-          item.strokeDasharray === '2 5',
+          Boolean(item.strokeDasharray),
       ),
     ).toBe(true);
     expect(
@@ -662,35 +681,207 @@ describe('Android 多画笔质感渲染回归', () => {
       makeStroke('inkBrush'),
     );
 
-    expect(primitives.length).toBeGreaterThan(0);
-    primitives.forEach((item) => {
-      if (item.kind === 'path') {
-        expect(item.strokeWidth).toBeGreaterThan(
-          0,
-        );
-        expect(Number.isFinite(item.strokeWidth)).toBe(
+    expect(primitives).toHaveLength(1);
+    expect(primitives[0].kind).toBe('ribbon');
+
+    if (primitives[0].kind === 'ribbon') {
+      expect(primitives[0].d.startsWith('M ')).toBe(
+        true,
+      );
+      expect(primitives[0].d.endsWith(' Z')).toBe(
+        true,
+      );
+      const numbers =
+        primitives[0].d.match(/-?\d+(\.\d+)?/g) ??
+        [];
+
+      expect(numbers.length).toBeGreaterThan(0);
+      numbers.forEach((value) => {
+        expect(Number.isFinite(Number(value))).toBe(
           true,
+        );
+      });
+    }
+  });
+
+  it('柔雾喷枪生成多层柔和路径与雾化点', () => {
+    const primitives = buildBrushPrimitives(
+      makeStroke('airbrush'),
+    );
+    const ribbons = primitives.filter(
+      (item) => item.kind === 'ribbon',
+    );
+    const mist = primitives.filter(
+      (item) => item.kind === 'circle',
+    );
+
+    expect(ribbons.length).toBeGreaterThanOrEqual(
+      4,
+    );
+    expect(mist.length).toBeGreaterThan(0);
+    primitives.forEach((item) => {
+      expect(item.opacity).toBeLessThanOrEqual(
+        0.2,
+      );
+    });
+    mist.forEach((item) => {
+      if (item.kind === 'circle') {
+        expect(item.r).toBeGreaterThanOrEqual(
+          1.5,
         );
       }
     });
   });
 
-  it('柔雾喷枪生成多层低透明度路径', () => {
-    const primitives = buildBrushPrimitives(
-      makeStroke('airbrush'),
+  it('彩铅与蜡笔颗粒半径不低于可见阈值且与主线有对比', () => {
+    ['pencil', 'crayon'].forEach((brushType) => {
+      const circles = buildBrushPrimitives(
+        makeStroke(brushType),
+      ).filter((item) => item.kind === 'circle');
+
+      expect(circles.length).toBeGreaterThan(0);
+      circles.forEach((item) => {
+        if (item.kind === 'circle') {
+          expect(item.r).toBeGreaterThanOrEqual(
+            0.65,
+          );
+          expect(item.fill).not.toBe('#18B7AA');
+        }
+      });
+    });
+  });
+
+  it('颗粒密度只与笔迹长度相关，不受输入点数量影响', () => {
+    const sparsePoints = Array.from(
+      { length: 8 },
+      (_, index) => ({
+        x: (index * 200) / 7,
+        y: 20,
+        pressure: 0.6,
+      }),
     );
-    const paths = primitives.filter(
-      (item) => item.kind === 'path',
+    const densePoints = Array.from(
+      { length: 81 },
+      (_, index) => ({
+        x: (index * 200) / 80,
+        y: 20,
+        pressure: 0.6,
+      }),
+    );
+    const countGrain = (points: typeof sparsePoints) =>
+      buildBrushPrimitives(
+        makeStroke('pencil', {
+          points,
+          pressureMode: 'velocity',
+        }),
+      ).filter((item) => item.kind === 'circle').length;
+    const sparseGrain = countGrain(sparsePoints);
+    const denseGrain = countGrain(densePoints);
+
+    expect(sparseGrain).toBeGreaterThan(0);
+    expect(
+      Math.abs(sparseGrain - denseGrain),
+    ).toBeLessThanOrEqual(
+      Math.max(sparseGrain, denseGrain) * 0.4,
+    );
+  });
+
+  it('蜡笔虚线层为单条连续路径且虚线间隔随笔宽缩放', () => {
+    const getDashed = (width: number) =>
+      buildBrushPrimitives(
+        makeStroke('crayon', { width }),
+      ).filter(
+        (item) =>
+          item.kind === 'path' &&
+          Boolean(item.strokeDasharray),
+      );
+    const narrow = getDashed(4);
+    const wide = getDashed(12);
+
+    expect(narrow).toHaveLength(1);
+    expect(wide).toHaveLength(1);
+
+    if (
+      narrow[0].kind === 'path' &&
+      wide[0].kind === 'path'
+    ) {
+      expect(narrow[0].strokeDasharray).toBe(
+        '2 3',
+      );
+      expect(wide[0].strokeDasharray).toBe(
+        '6 9',
+      );
+    }
+  });
+
+  it('带压力笔迹只生成单个 ribbon，不再逐段拆分', () => {
+    const points = Array.from(
+      { length: 60 },
+      (_, index) => ({
+        x: index * 3,
+        y: 20 + Math.sin(index / 5) * 6,
+        pressure: 0.5,
+      }),
+    );
+    const pen = buildBrushPrimitives(
+      makeStroke('pen', {
+        points,
+        pressureMode: 'stylus',
+      }),
+    );
+    const pencil = buildBrushPrimitives(
+      makeStroke('pencil', {
+        points,
+        pressureMode: 'stylus',
+      }),
     );
 
-    expect(paths.length).toBeGreaterThanOrEqual(
-      4,
+    expect(pen).toHaveLength(1);
+    expect(pen[0].kind).toBe('ribbon');
+    expect(
+      pencil.filter(
+        (item) => item.kind === 'ribbon',
+      ),
+    ).toHaveLength(1);
+    expect(pencil.length).toBeLessThanOrEqual(
+      1 + 141,
     );
-    primitives.forEach((item) => {
-      expect(item.opacity).toBeLessThanOrEqual(
-        0.12,
-      );
-    });
+  });
+
+  it('mixHexColor 支持混色、边界与非法输入回退', () => {
+    expect(
+      mixHexColor('#FFFFFF', 'black', 0.5),
+    ).toBe('#808080');
+    expect(
+      mixHexColor('#000', 'white', 1),
+    ).toBe('#FFFFFF');
+    expect(
+      mixHexColor('#18B7AA', 'black', 0),
+    ).toBe('#18B7AA');
+    expect(
+      mixHexColor('#18B7AA', 'black', 5),
+    ).toBe('#000000');
+    expect(
+      mixHexColor('not-a-color', 'black', 0.5),
+    ).toBe('not-a-color');
+  });
+
+  it('resampleBrushPoints 按弧长等距采样并保留端点', () => {
+    const samples = resampleBrushPoints(
+      [
+        { x: 0, y: 0, pressure: 0 },
+        { x: 10, y: 0, pressure: 1 },
+      ],
+      5,
+    );
+
+    expect(samples.map((point) => point.x)).toEqual(
+      [0, 5, 10],
+    );
+    expect(samples[1].pressure).toBeCloseTo(
+      0.5,
+      5,
+    );
   });
 
   it('单点笔迹生成圆形，空笔迹安全返回空数组', () => {
@@ -739,10 +930,49 @@ describe('Android 多画笔质感渲染回归', () => {
           expect(item.strokeWidth).toBeGreaterThan(
             0,
           );
+        } else if (item.kind === 'circle') {
+          expect(item.r).toBeGreaterThanOrEqual(
+            0.6,
+          );
         } else {
-          expect(item.r).toBeGreaterThan(0);
+          expect(item.d.startsWith('M ')).toBe(true);
         }
       });
+    });
+  });
+});
+
+describe('登录页横屏与平板布局回归', () => {
+  it('宽屏下按实际容器宽度留白，登录表单不会被压扁', () => {
+    const cases = [
+      {
+        layout: getResponsiveLayout(914, 411),
+        minInnerWidth: 300,
+      },
+      {
+        layout: getResponsiveLayout(1280, 800),
+        minInnerWidth: 420,
+      },
+    ];
+
+    cases.forEach(({ layout, minInnerWidth }) => {
+      const content = StyleSheet.flatten(
+        createLoginStyles(layout).content,
+      );
+      const containerWidth = Math.min(
+        layout.width,
+        layout.contentMaxWidth,
+      );
+      const horizontalPadding = Number(
+        content.paddingHorizontal ?? 0,
+      );
+      const innerWidth =
+        containerWidth - horizontalPadding * 2;
+
+      expect(innerWidth).toBeGreaterThanOrEqual(
+        minInnerWidth,
+      );
+      expect(innerWidth).toBeLessThanOrEqual(460);
     });
   });
 });
